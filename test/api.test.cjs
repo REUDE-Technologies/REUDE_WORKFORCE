@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const Module = require('node:module');
 const fs = require('node:fs');
 const path = require('node:path');
+delete process.env.WORKFORCE_PROTOTYPE;
 process.env.VERCEL = '1';
 process.env.VERCEL_ENV = 'production';
 process.env.VERCEL_PROJECT_PRODUCTION_URL = 'workforce.example.com';
@@ -136,4 +137,54 @@ test('staff workspace and public access links', async () => {
   assert.equal(r.status, 409, 'delivered requires a started trip');
   r = await call(notify, { method: 'POST', headers: { origin: 'https://workforce.example.com', authorization: 'Bearer member' }, body: { orderId: 'ORD-0001' } });
   assert.equal(r.status, 403, 'engineer cannot resend email');
+});
+
+test('browser prototype disables connected services even when staff settings exist', async (t) => {
+  const config = require('../api/config');
+  const previous = process.env.WORKFORCE_PROTOTYPE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.WORKFORCE_PROTOTYPE;
+    else process.env.WORKFORCE_PROTOTYPE = previous;
+  });
+  process.env.WORKFORCE_PROTOTYPE = 'browser';
+  const settings = await call(config);
+  assert.deepEqual(settings.body, { prototype: true, configured: false, staffRequired: false });
+  const before = writes;
+  const serviceCalls = [
+    ['state', 'GET'], ['state', 'GET', { seed: '1' }], ['state', 'PUT'],
+    ['public', 'GET', { t: 'site' }], ['public', 'POST'], ['photo', 'GET'],
+    ['notify', 'POST'], ['test', 'GET'], ['redu', 'GET'], ['invoice', 'GET'],
+  ];
+  for (const [name, method, query] of serviceCalls) {
+    const result = await call(require('../api/' + name), {
+      headers: { authorization: 'Bearer good' }, method, query, body: {},
+    });
+    assert.equal(result.status, 403, `${name} ${method} is off`);
+  }
+  assert.equal(writes, before);
+  process.env.WORKFORCE_PROTOTYPE = 'false';
+  assert.equal((await call(config)).body.staffRequired, true);
+});
+
+test('the imported baseline comes only from the administrator service', async () => {
+  const state = require('../api/state');
+  const query = { seed: '1' };
+  assert.equal((await call(state, { query })).status, 401);
+  assert.equal((await call(state, { query, headers: { authorization: 'Bearer member' } })).status, 403);
+  const admin = await call(state, { query, headers: { authorization: 'Bearer good' } });
+  assert.equal(admin.status, 200);
+  assert.equal(admin.body.version, 1);
+  assert.equal(admin.body.products.length, seed.products.length);
+});
+
+test('the sample starts with fictional data independent of the workbook', async () => {
+  const source = fs.readFileSync(path.join(root, 'lib', 'prototype.js'));
+  const { sample } = await import('data:text/javascript;base64,' + source.toString('base64'));
+  const first = sample();
+  const second = sample();
+  assert.notEqual(first.prototypeId, second.prototypeId);
+  assert.deepEqual(first.orders.map((o) => o.kind), ['historical']);
+  assert.equal(first.users.find((u) => u.id === 'u-admin').role, 'Admin');
+  assert.ok(first.products[0].bom.every((line) => first.components.some((c) => c.id === line.componentId)));
+  assert.ok(first.users.every((u) => !u.email && !u.phone));
 });

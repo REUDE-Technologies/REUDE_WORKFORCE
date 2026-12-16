@@ -1,4 +1,6 @@
 {
+  "buildCommand": "node vercel-build.mjs",
+  "outputDirectory": "dist",
   "functions": {
     "api/*.js": {
       "maxDuration": 30,

@@ -3,7 +3,9 @@
 // the URL itself is the capability and is only shown to staff and to the people holding an access link.
 const { Readable } = require('stream');
 const L = require('./_lib.js');
+const access = require('./_access.js');
 module.exports = async (req, res) => {
+  if (access.settings().prototype) return L.send(res, 403, { ok: false, error: 'Prototype data stays in the browser.' });
   const p = String((req.query && req.query.p) || '');
   if (!/^photos\/[A-Za-z0-9._\/-]{3,200}$/.test(p) || p.includes('..')) { res.statusCode = 400; return res.end('Bad path'); }
   try {

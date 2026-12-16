@@ -42,6 +42,12 @@ module.exports = async (req, res) => {
     const account = await access.staff(req);
     if (req.method === 'GET') {
       const etag = req.query && req.query.etag ? String(req.query.etag) : undefined;
+      if (req.query?.seed === '1') {
+        // Never publish the team's imported workbook as a static asset.
+        const actor = access.actorFor(account, (await L.readState()).state);
+        if (actor && actor.role !== 'Admin') throw new L.HttpError(403, 'Only an administrator can initialise the workspace.');
+        return L.send(res, 200, require('../seed.json'));
+      }
       const current = await L.readState({ ifNoneMatch: etag });
       if (current.unchanged) return L.send(res, 200, { unchanged: true, etag: current.etag });
       const actor = access.actorFor(account, current.state);

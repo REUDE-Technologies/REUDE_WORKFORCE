@@ -12,7 +12,19 @@ Order-to-delivery platform for REUDE Technologies: a customer order becomes a pr
 | 6. Testing and calibration | Test checklist, calibration factors, firmware/software versions, QC pass or fail, certificate |
 | 7. Product delivery | Pre-dispatch checklist, packing list, dispatch, customer sign-off, estimate vs actual cost |
 
-## Who can open what
+## Hosted prototype (no accounts or shared data)
+
+Set `WORKFORCE_PROTOTYPE=browser` for the desired Vercel environment and redeploy. Visit the root
+for an editable example, switch roles from the sidebar, or open `/shop`. Try **Customer view**,
+**Driver view** and **Worker tasks → Worker view** from the first order. These links preview the
+order in the same browser profile and site only. **Start over** clears this prototype's local data.
+
+Use fictional data only. There is no server sync, cloud backup, AI, GPS, payment collection or
+outbound messaging in this mode. Server workspace, photo and public data routes refuse access.
+To switch to the staff version, remove the variable, complete the configuration below and redeploy.
+No prototype records are imported. A missing setting never enables the walkthrough automatically.
+
+## Who can open what (staff deployment)
 
 | Who | How they get in | What they see |
 |---|---|---|
@@ -26,10 +38,11 @@ The access key sits in the `#fragment` of the link, so it is never written to se
 
 ## How it is built
 
-- `index.html`, `app.js`, `style.css`, `invoice.js`, `seed.json`: static app (one bundle for the internal app and the public pages).
+- `vercel-build.mjs`: stages the browser assets only. The workbook baseline and invoice samples are server inputs, not public files.
+- `lib/prototype.js`: isolated browser walkthrough, sample data and same-browser previews.
 - `lib/workspace.js`: loads and saves the shared workspace, merges independent edits from other devices, keeps unsynced edits in the tab and shows **Workspace synced / Changes pending / Changes not synced** in the sidebar. Conflicting edits are never overwritten silently: the banner offers *Retry*, *Export my edits* and *Reload shared version*.
 - `lib/appwrite.js`: REST client for Appwrite (sign-in, team token for the APIs, Databases, Storage). `lib/tracking.js`, `lib/claims.js`, `lib/users.js`, `lib/accept.js`, `lib/alerts.js` keep the cross-device lists.
-- `api/state.js`: shared workspace (private Vercel Blob, ETag compare-and-swap, a backup copy at most every 20 minutes). Only team members can read it; only Admins can change users and settings.
+- `api/state.js`: administrator-only workbook baseline plus the shared workspace (private Vercel Blob, ETag compare-and-swap, a backup copy at most every 20 minutes). Only team members can read it; only Admins can change users and settings.
 - `api/public.js`: sanitised views and actions for customers, workers and drivers (access keys required).
 - `api/_access.js`: verifies the Appwrite team token on every staff request and maps the account to a workspace person.
 - `api/notify.js`, `api/_mail.js`, `api/_wa.js`: customer / worker e-mail (Resend) and WhatsApp (Cloud API, optional).

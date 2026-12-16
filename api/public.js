@@ -199,6 +199,7 @@ async function act(req, res) {
 }
 
 module.exports = async (req, res) => {
+  if (access.settings().prototype) return L.send(res, 403, { ok: false, error: 'Prototype data stays in the browser.' });
   try {
     if (req.method === 'POST') return await act(req, res);
     if (req.method !== 'GET') return L.send(res, 405, { ok: false, error: 'Use GET or POST' });

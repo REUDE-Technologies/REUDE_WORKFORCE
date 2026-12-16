@@ -15,6 +15,10 @@ function originFor(env) {
 }
 
 function settings(env = process.env) {
+  // A hosted prototype is a separate browser-only app, never an anonymous server workspace.
+  if (env.WORKFORCE_PROTOTYPE === 'browser') {
+    return { prototype: true, configured: false, staffRequired: false };
+  }
   const value = (name, fallback = '') => String(env['VITE_' + name] || env[name] || fallback).trim();
   const endpoint = value('APPWRITE_ENDPOINT', 'https://cloud.appwrite.io/v1').replace(/\/+$/, '');
   const projectId = value('APPWRITE_PROJECT_ID');
@@ -40,6 +44,7 @@ function settings(env = process.env) {
 
 async function staff(req) {
   const config = settings();
+  if (config.prototype) throw new L.HttpError(403, 'Staff services are disabled in this prototype.');
   if (config.setupError) throw new L.HttpError(503, config.setupError);
   if (!config.staffRequired) return null;
   const auth = /^Bearer (\S+)$/i.exec(req.headers.authorization || '');
