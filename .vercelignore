@@ -1,0 +1,10 @@
+# Only the static app, API functions, libraries, seed data and invoice samples are deployed.
+.npm
+.github
+.vercel
+.env*
+node_modules
+test
+appwrite
+live-shots
+README.md
