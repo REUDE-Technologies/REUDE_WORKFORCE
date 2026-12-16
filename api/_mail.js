@@ -35,7 +35,7 @@ const plain = (rows) => rows.map((r) => `${r.state === 'done' ? '[x]' : r.state 
 function kindOf(m) { return m <= 1 ? 'received' : m >= 8 ? 'delivered' : 'production'; }
 function buildEmail(o, productName, m, company, kind) {
   kind = kind || kindOf(m);
-  const label = S.milestoneLabel(m), url = S.trackUrl(o.id), rows = S.stageRows(o), name = S.contactName(o), eta = o.forecastDate || o.committedDate;
+  const label = S.milestoneLabel(m), url = S.trackUrl(o.id, o.customerKey), rows = S.stageRows(o), name = S.contactName(o), eta = o.forecastDate || o.committedDate;
   const what = `${esc(productName || 'Your product')} &times; ${esc(o.qty)}${eta && m < 8 ? ` &middot; expected delivery <b>${esc(S.fmtDay(eta))}</b>` : ''}`;
   let subject, head, intro, cta = 'Track your order', ctaUrl = url, extra = '', tline;
   if (kind === 'received') { subject = `Your REUDE order ${o.id} received`; head = `Your order ${o.id} received`; intro = 'Thank you for your order. We have received it and the team has started.'; tline = `Your REUDE order ${o.id} is received.`; }
@@ -43,7 +43,7 @@ function buildEmail(o, productName, m, company, kind) {
   else if (kind === 'delivered') { subject = `Your REUDE order ${o.id} is delivered`; head = `Your order ${o.id} is delivered`; intro = 'Thank you for choosing us. We hope you are happy with your order. Please tell us how it went — it takes 10 seconds.'; cta = 'Give feedback'; tline = `Your REUDE order ${o.id} is delivered. Thank you!`; }
   else if (kind === 'paid') {
     const t = S.invoiceTotals(o, (company.gstPct == null ? 18 : company.gstPct));
-    subject = `Payment received for order ${o.id}`; head = `Payment received for ${o.id}`; intro = t.total ? `We received your payment of <b>Rs. ${esc(t.total.toLocaleString('en-IN'))}</b>. Thank you.` : 'We received your payment. Thank you.'; cta = 'Open invoice (PDF)'; ctaUrl = S.invoiceUrl(o.id); tline = `Payment received for ${o.id}. Invoice: ${ctaUrl}`;
+    subject = `Payment received for order ${o.id}`; head = `Payment received for ${o.id}`; intro = t.total ? `We received your payment of <b>Rs. ${esc(t.total.toLocaleString('en-IN'))}</b>. Thank you.` : 'We received your payment. Thank you.'; cta = 'Open invoice (PDF)'; ctaUrl = S.invoiceUrl(o.id, o.customerKey); tline = `Payment received for ${o.id}. Invoice: ${ctaUrl}`;
   } else { subject = `Your REUDE order ${o.id} moved to ${label}`; head = `Your order ${o.id} moved to ${label}`; intro = 'Here is where your order is now.'; tline = `Your REUDE order ${o.id} moved to ${label}.`; }
   const body = hi(name) + title(head) + `<p style="margin:0 0 6px;font-size:14px;color:#374151">${intro}</p><p style="margin:0 0 14px;font-size:14px;color:#374151">${what}</p>` +
     (kind === 'paid' ? '' : bar(rows) + steps(rows)) + extra + btn(ctaUrl, cta);
@@ -51,7 +51,7 @@ function buildEmail(o, productName, m, company, kind) {
   return { subject, html: shell(company, body), text };
 }
 function buildWorkerEmail(t, o, company) {
-  const url = S.taskUrl(o.id, t.worker), due = t.expected ? S.fmtDT(t.expected) : 'as soon as possible';
+  const url = S.taskUrl(o.id, t.worker, t.workerKey), due = t.expected ? S.fmtDT(t.expected) : 'as soon as possible';
   const body = hi(t.worker) + title('New task: ' + t.name) + `<p style="margin:0 0 6px;font-size:14px;color:#374151">Order <b>${esc(o.id)}</b></p><p style="margin:0 0 6px;font-size:14px;color:#374151">Due: <b>${esc(due)}</b></p>${t.notes ? `<p style="margin:0 0 6px;font-size:14px;color:#374151">Notes: ${esc(t.notes)}</p>` : ''}` + btn(url, 'Open my tasks');
   return { subject: `New task: ${t.name} for ${o.id}`, html: shell(company, body), text: `Hi ${t.worker},\n\nNew task: ${t.name} for ${o.id}\nDue: ${due}\n${t.notes ? 'Notes: ' + t.notes + '\n' : ''}\nOpen: ${url}\n\n${company.name}` };
 }
@@ -59,7 +59,7 @@ function buildTestEmail(company) {
   return { subject: `Test email from ${company.name}`, html: shell(company, title('Test email') + `<p style="margin:0;font-size:14px;color:#374151">Your email alerts are working. Customers will get messages like this when their order moves to the next stage.</p>`), text: `Test email from ${company.name}. Your email alerts are working.` };
 }
 const waStage = (o, m, kind) => {
-  const name = S.contactName(o), url = S.trackUrl(o.id), label = S.milestoneLabel(m);
+  const name = S.contactName(o), url = S.trackUrl(o.id, o.customerKey), label = S.milestoneLabel(m);
   if (kind === 'delivered') return `Hi ${name}, Your order ${o.id} is delivered. Thank you! Track here: ${url} - REUDE Technologies`;
   if (kind === 'dispatched') return `Hi ${name}, Your order ${o.id} has been dispatched. Track here: ${url} - REUDE Technologies`;
   if (kind === 'paid') return `Hi ${name}, Payment received for order ${o.id}. Thank you! Invoice: ${S.invoiceUrl(o.id)} - REUDE Technologies`;
@@ -110,7 +110,7 @@ async function processNotifications(state) {
     if (over()) break; t.notified = true;
     const log = t.notifyLog = [], ts = new Date().toISOString();
     if (t.email && emailOn) { const r = await sendMail({ to: t.email, ...buildWorkerEmail(t, o, company) }); log.push({ ts, via: 'email', ok: r.ok, error: r.error, to: t.email }); if (r.ok) n++; }
-    if (waOn && WA.configured() && S.validPhone(t.phone)) { const r = await WA.sendWA(t.phone, `Hi, New Task: ${t.name} for ${o.id}, Due: ${t.expected ? S.fmtDT(t.expected) : 'as soon as possible'} - Open: ${S.taskUrl(o.id, t.worker)}`); log.push({ ts, via: 'whatsapp', ok: r.ok, error: r.error, to: t.phone }); if (r.ok) n++; }
+    if (waOn && WA.configured() && S.validPhone(t.phone)) { const r = await WA.sendWA(t.phone, `Hi, New Task: ${t.name} for ${o.id}, Due: ${t.expected ? S.fmtDT(t.expected) : 'as soon as possible'} - Open: ${S.taskUrl(o.id, t.worker, t.workerKey)}`); log.push({ ts, via: 'whatsapp', ok: r.ok, error: r.error, to: t.phone }); if (r.ok) n++; }
   }
   return n;
 }

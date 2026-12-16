@@ -3,9 +3,9 @@ name: Check accept columns (Appwrite)
 on:
   workflow_dispatch:
 env:
-  APPWRITE_ENDPOINT: https://nyc.cloud.appwrite.io/v1
-  APPWRITE_PROJECT_ID: 6b1908540029a7488c26
-  APPWRITE_DATABASE_ID: reude_db
+  APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT || 'https://cloud.appwrite.io/v1' }}
+  APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+  APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID || 'reude_db' }}
 jobs:
   probe:
     runs-on: ubuntu-latest

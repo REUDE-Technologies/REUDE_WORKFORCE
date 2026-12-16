@@ -1,8 +1,18 @@
 {
-  "name": "reude-platform",
-  "version": "2.0.0",
+  "name": "reude-workforce",
+  "version": "2.1.0",
   "private": true,
-  "description": "REUDE Order-to-Delivery platform (static app + Vercel functions + Vercel Blob)",
+  "description": "REUDE Workforce: order-to-delivery platform (static app + Vercel functions + Vercel Blob + Appwrite)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.cjs",
+    "appwrite:setup": "node appwrite/setup.mjs",
+    "appwrite:member": "node appwrite/add-member.mjs",
+    "appwrite:verify": "node appwrite/verify.mjs",
+    "smoke": "node appwrite/check-live.mjs"
+  },
   "dependencies": {
     "@vercel/blob": "^2.6.1"
   }

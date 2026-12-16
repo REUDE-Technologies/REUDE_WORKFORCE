@@ -6,7 +6,7 @@
 //  POST {action:'reject', draft, hash, reason, data}           -> saves it as rejected
 //  GET  ?list=1 | ?file=<id> | ?models=1 | ?selftest=<id|list|all>
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const L = require('./_inv_logic.js'), X = require('./_inv_extract.js'), EXP = require('./_inv_expected.js'), LIB = require('./_lib.js');
+const L = require('./_inv_logic.js'), X = require('./_inv_extract.js'), EXP = require('./_inv_expected.js'), LIB = require('./_lib.js'), access = require('./_access.js');
 const hits = new Map();
 const rateHit = (req, max) => { const k = String(req.headers['x-forwarded-for'] || 'x').split(',')[0].trim(), now = Date.now(), a = (hits.get(k) || []).filter((t) => now - t < 60000); a.push(now); hits.set(k, a); if (hits.size > 2000) hits.clear(); return a.length > max; };
 const kind = (b) => b.length > 4 && b.slice(0, 5).toString('latin1') === '%PDF-' ? 'application/pdf' : b.slice(0, 4).toString('hex') === '89504e47' ? 'image/png' : b.slice(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg' : b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null;
@@ -15,7 +15,7 @@ const same = (req) => { const o = req.headers.origin; if (!o) return true; try {
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 // Same rule as the sir's notes: Admin / Procurement / Management / Engineer may upload, Admin / Procurement / Management may confirm. (The "acting as" selector is not real security.)
 const CAN_UPLOAD = ['Admin', 'Procurement', 'Management', 'Engineer'], CAN_CONFIRM = ['Admin', 'Procurement', 'Management'];
-const roleOf = (b) => String((b && b.by && b.by.role) || 'Admin');
+const roleOf = (b) => String((b && b.by && b.by.role) || 'Engineer');
 const nameOf = (b) => LIB.clip((b && b.by && b.by.name) || 'Someone', 60);
 
 async function sample(file, req) {
@@ -58,6 +58,7 @@ module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const q = req.query || {}, send = (c, o) => res.status(c).json(o);
   try {
+    const staff = await access.actor(req);
     if (req.method === 'GET') {
       if (rateHit(req, 40)) return send(429, { error: 'Too many requests' });
       const ai = !!(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY);
@@ -98,6 +99,7 @@ module.exports = async (req, res) => {
     if (!same(req)) return send(403, { error: 'Cross-origin requests are not allowed' });
     if (rateHit(req, 25)) return send(429, { error: 'Too many invoices at once. Wait a minute.' });
     const b = LIB.body(req), buyer = b.buyer;
+    if (staff) b.by = staff;
     if (b.action === 'validate') { const d = L.clean(b.draft || {}); return send(200, { draft: d, issues: await checks(d, { buyer, hash: b.hash }) }); }
 
     if (b.action === 'extract') {

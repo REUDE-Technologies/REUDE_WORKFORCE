@@ -1,0 +1,29 @@
+# Opens the deployed site in Chrome and checks that it is locked to staff and has no JavaScript errors. Read-only.
+name: Smoke test (deployed site)
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: 'Address of the deployment to check (defaults to the SITE_ORIGIN repository variable)'
+        type: string
+        required: false
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    env:
+      SITE: ${{ inputs.site || vars.SITE_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm install --no-save playwright-core@1.49.1
+      - name: Check the deployed site
+        run: node appwrite/check-live.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: live-shots

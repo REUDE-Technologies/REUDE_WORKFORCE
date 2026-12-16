@@ -52,8 +52,10 @@ async function anthropicText(key, system, msgs) {
   const t = (j.content || []).map((c) => c.text || '').join(''); if (!t) throw new Error('empty'); return t;
 }
 
+const access = require('./_access.js');
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  try { await access.actor(req); } catch (e) { return res.status(e.status || 503).json({ error: e.message }); }
   const gkey = process.env.GROQ_API_KEY, mkey = process.env.GEMINI_API_KEY, akey = process.env.ANTHROPIC_API_KEY;
   const provider = gkey ? 'groq' : mkey ? 'gemini' : akey ? 'anthropic' : null;
   if (req.method === 'GET') {

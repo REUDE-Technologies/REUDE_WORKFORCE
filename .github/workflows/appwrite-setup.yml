@@ -1,67 +1,58 @@
 # One-click Appwrite setup, run from the GitHub "Actions" tab (nothing to install on your computer).
-# 1. Appwrite console > Overview > Integrations > API keys > Create key. Tick every Databases and Storage scope (read and write).
-# 2. GitHub repo > Settings > Secrets and variables > Actions > "Repository secrets" > New repository secret:
-#    name APPWRITE_API_KEY, value = the key. (The key stays in GitHub Secrets; it is never in the code.)
-# 3. Actions tab > "Appwrite setup" > Run workflow.
-# It reuses everything that already exists (database, collections, columns, bucket, orders), so it is safe to run again.
-# Afterwards you can delete the key in Appwrite and the secret in GitHub.
+# 1. Appwrite console > Overview > Integrations > API keys > Create key with every Databases, Storage, Teams and Users scope.
+# 2. GitHub repo > Settings > Secrets and variables > Actions:
+#      Repository secret  APPWRITE_API_KEY         the key (it stays in GitHub Secrets; it is never in the code)
+#      Repository secret  APPWRITE_ADMIN_PASSWORD  password for the first administrator (at least 8 characters)
+#      Repository variables  APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_BUCKET_ID (optional), APPWRITE_TEAM_ID (optional),
+#                            APPWRITE_ADMIN_EMAIL, SITE_ORIGIN (the https address of the Vercel deployment)
+# 3. Actions tab > "Appwrite setup" > Run workflow. The log prints the values to copy into Vercel.
+# It reuses everything that already exists (database, collections, columns, bucket, team, users), so it is safe to run again.
 name: Appwrite setup
 on:
   workflow_dispatch:
     inputs:
+      seed_demo_orders:
+        description: 'Add the 6 demo orders (only for a test project, never for the real site)'
+        type: boolean
+        default: false
       clear_inventory:
-        description: 'Delete every document in the Appwrite "inventory" collection (the collection and the database stay)'
+        description: 'Delete every document in the Appwrite "inventory" collection (the collection stays)'
         type: boolean
-        default: true
-      seed_demo:
-        description: 'Add demo files (invoices, customer sheet, new orders, backups) to Storage and Backups. Files that exist are skipped.'
-        type: boolean
-        default: true
+        default: false
 env:
-  APPWRITE_ENDPOINT: https://nyc.cloud.appwrite.io/v1
-  APPWRITE_PROJECT_ID: 6b1908540029a7488c26
-  APPWRITE_DATABASE_ID: reude_db
-  APPWRITE_BUCKET_ID: 6b190a860002209d7104
-  SITE_ORIGIN: https://reude-platform.vercel.app
+  APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT || 'https://cloud.appwrite.io/v1' }}
+  APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+  APPWRITE_DATABASE_ID: ${{ vars.APPWRITE_DATABASE_ID || 'reude_db' }}
+  APPWRITE_BUCKET_ID: ${{ vars.APPWRITE_BUCKET_ID || 'team_files' }}
+  APPWRITE_TEAM_ID: ${{ vars.APPWRITE_TEAM_ID || 'workforce' }}
+  APPWRITE_ADMIN_EMAIL: ${{ vars.APPWRITE_ADMIN_EMAIL }}
+  SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
 jobs:
   setup:
     runs-on: ubuntu-latest
     env:
       APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+      APPWRITE_ADMIN_PASSWORD: ${{ secrets.APPWRITE_ADMIN_PASSWORD }}
+      SEED_DEMO_ORDERS: ${{ inputs.seed_demo_orders && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Check the secret exists
+      - name: Check the settings exist
         run: |
           if [ -z "$APPWRITE_API_KEY" ]; then
-            echo "::error::The secret APPWRITE_API_KEY is empty. Add it under Settings > Secrets and variables > Actions > Repository secrets (not Dependabot, not Environment)."
+            echo "::error::The secret APPWRITE_API_KEY is empty. Add it under Settings > Secrets and variables > Actions > Repository secrets."
+            exit 1
+          fi
+          if [ -z "$APPWRITE_PROJECT_ID" ]; then
+            echo "::error::The repository variable APPWRITE_PROJECT_ID is empty."
             exit 1
           fi
       - name: Set up Appwrite (reuses what exists)
         run: node appwrite/setup.mjs
-      - name: Add demo files to Storage and Backups
-        if: ${{ inputs.seed_demo }}
-        run: node appwrite/seed-demo.mjs
       - name: Delete all inventory documents
         if: ${{ inputs.clear_inventory }}
         run: node appwrite/clear-inventory.mjs
-      - name: Verify Appwrite and what the website can read
+      - name: Verify Appwrite
         run: node appwrite/verify.mjs
-  live-site:
-    needs: setup
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm install --no-save playwright-core@1.49.1
-      - name: Open the live website and check Orders and Live tracking
-        run: node appwrite/check-live.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: live-site-screenshots
-          path: live-shots

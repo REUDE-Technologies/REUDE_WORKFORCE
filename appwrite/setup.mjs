@@ -1,17 +1,23 @@
-// appwrite/setup.mjs - one-time setup of the REUDE database, collections and file bucket in Appwrite.
+// appwrite/setup.mjs - one-time setup of the REUDE database, collections, file bucket and the Workforce team in Appwrite.
 // Safe to run again and again: everything that already exists is reused, nothing is deleted or emptied.
 //
-//   APPWRITE_ENDPOINT=<endpoint> APPWRITE_PROJECT_ID=<project id> APPWRITE_API_KEY=<server key> node appwrite/setup.mjs
+//   APPWRITE_ENDPOINT=<endpoint> APPWRITE_PROJECT_ID=<project id> APPWRITE_API_KEY=<server key> \
+//   APPWRITE_ADMIN_EMAIL=<first administrator> APPWRITE_ADMIN_PASSWORD=<their password> node appwrite/setup.mjs
 //
 // Create the key in the Appwrite console: Overview > Integrations > API keys. Scopes needed:
 // databases.read/write, collections.read/write, attributes.read/write, documents.read/write,
-// buckets.read/write. Keep the key in GitHub Secrets (or on your computer); never in the repo or the website.
+// buckets.read/write, teams.read/write, users.read/write. Keep the key in GitHub Secrets (or on your computer);
+// never in the repo or the website.
+// Every collection and the bucket are readable and writable only by members of the team (APPWRITE_TEAM_ID,
+// default "workforce"). Customers, workers and drivers never talk to Appwrite: they use the access links.
 const ENDPOINT = (process.env.APPWRITE_ENDPOINT || 'https://cloud.appwrite.io/v1').replace(/\/+$/, '');
 const PROJECT = process.env.APPWRITE_PROJECT_ID, KEY = process.env.APPWRITE_API_KEY;
 const DB = process.env.APPWRITE_DATABASE_ID || 'reude_db', BUCKET = process.env.APPWRITE_BUCKET_ID || 'team_files';
+const TEAM = process.env.APPWRITE_TEAM_ID || 'workforce';
+const ADMIN_EMAIL = String(process.env.APPWRITE_ADMIN_EMAIL || '').trim().toLowerCase(), ADMIN_PASSWORD = process.env.APPWRITE_ADMIN_PASSWORD || '';
 if (!PROJECT || !KEY) { console.error('Set APPWRITE_PROJECT_ID and APPWRITE_API_KEY first (in GitHub: the secret APPWRITE_API_KEY must be a Repository secret).'); process.exit(1); }
 
-const ANY = ['read("any")', 'create("any")', 'update("any")', 'delete("any")'];
+const TEAM_ONLY = [`read("team:${TEAM}")`, `create("team:${TEAM}")`, `update("team:${TEAM}")`, `delete("team:${TEAM}")`];
 async function api(method, path, body) {
   const res = await fetch(ENDPOINT + path, { method, headers: { 'X-Appwrite-Project': PROJECT, 'X-Appwrite-Key': KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
@@ -42,10 +48,12 @@ const PROBES = [
   ['databases.write', 'POST', '/databases'], ['collections.write', 'POST', `/databases/${DB}/collections`],
   ['attributes.write', 'POST', `/databases/${DB}/collections/orders/attributes/string`], ['documents.write', 'POST', `/databases/${DB}/collections/orders/documents`],
   ['buckets.write', 'POST', '/storage/buckets'],
+  ['teams.read', 'GET', `/teams/${TEAM}`], ['teams.write', 'POST', '/teams'],
+  ['users.read', 'GET', '/users'], ['users.write', 'POST', '/users'],
 ];
 // Needed: every write scope plus databases.read and documents.read. collections.read, attributes.read and buckets.read only
 // make the log nicer: without them the setup simply tries to create and treats "already exists" (409) as reuse.
-const OPTIONAL = new Set(['collections.read', 'attributes.read', 'buckets.read']);
+const OPTIONAL = new Set(['collections.read', 'attributes.read', 'buckets.read', 'teams.read', 'users.read']);
 const missing = [], noRead = new Set();
 for (const [scope, method, path] of PROBES) {
   const r = await api(method, path, method === 'POST' ? {} : undefined);
@@ -104,7 +112,10 @@ console.log('Database ' + DB);
 await ensureOne('database ' + DB, `/databases/${DB}`, '/databases', { databaseId: DB, name: 'REUDE' });
 for (const [col, attrs] of Object.entries(SCHEMA)) {
   console.log('Collection ' + col);
-  await ensureOne('collection ' + col, `/databases/${DB}/collections/${col}`, `/databases/${DB}/collections`, { collectionId: col, name: col, permissions: ANY, documentSecurity: false });
+  await ensureOne('collection ' + col, `/databases/${DB}/collections/${col}`, `/databases/${DB}/collections`, { collectionId: col, name: col, permissions: TEAM_ONLY, documentSecurity: false });
+  const tightened = await api('PUT', `/databases/${DB}/collections/${col}`, { name: col, permissions: TEAM_ONLY, documentSecurity: false, enabled: true });
+  if (tightened.ok) console.log('  ok       ' + col + ' is readable and writable by the team only');
+  else if (!noRead.has('collections.read')) fail(col + ' permissions', tightened);
   const listed = await api('GET', `/databases/${DB}/collections/${col}/attributes`);
   if (!listed.ok && !noRead.has('attributes.read')) fail(col + ' columns', listed);
   const have = new Set((listed.data.attributes || []).map((a) => a.key));
@@ -129,11 +140,25 @@ for (const [col, attrs] of Object.entries(SCHEMA)) {
 // ---- 2. file bucket ----------------------------------------------------------------------------------------
 console.log('Bucket ' + BUCKET);
 await ensureOne('bucket ' + BUCKET, `/storage/buckets/${BUCKET}`, '/storage/buckets', {
-  bucketId: BUCKET, name: 'Team files', permissions: ANY, fileSecurity: false, enabled: true,
+  bucketId: BUCKET, name: 'Team files', permissions: TEAM_ONLY, fileSecurity: false, enabled: true,
   maximumFileSize: 10 * 1024 * 1024, allowedFileExtensions: ['jpg', 'jpeg', 'png', 'pdf', 'doc', 'docx', 'xlsx', 'csv'],
 });
+const bucketPerms = await api('PUT', `/storage/buckets/${BUCKET}`, { name: 'Team files', permissions: TEAM_ONLY, fileSecurity: false, enabled: true, maximumFileSize: 10 * 1024 * 1024, allowedFileExtensions: ['jpg', 'jpeg', 'png', 'pdf', 'doc', 'docx', 'xlsx', 'csv'] });
+if (bucketPerms.ok) console.log('  ok       bucket is readable and writable by the team only');
+else if (!noRead.has('buckets.read')) fail('bucket permissions', bucketPerms);
 
-// ---- 3. wait for the columns, then add the 6 demo orders that are missing ----------------------------------
+// ---- 2b. the Workforce team and its first administrator --------------------------------------------------------
+console.log('Team ' + TEAM);
+await ensureOne('team ' + TEAM, `/teams/${TEAM}`, '/teams', { teamId: TEAM, name: 'REUDE Workforce' });
+if (!ADMIN_EMAIL) console.log('  note     set APPWRITE_ADMIN_EMAIL and APPWRITE_ADMIN_PASSWORD to create the first administrator');
+else {
+  const { ensureMember } = await import('./add-member.mjs');
+  const admin = await ensureMember({ api, team: TEAM, email: ADMIN_EMAIL, password: ADMIN_PASSWORD, name: 'Admin', roles: ['owner'] });
+  console.log('  ok       administrator ' + ADMIN_EMAIL + ' is in the team');
+  console.log('\n  Set these on Vercel:  APPWRITE_TEAM_ID=' + TEAM + '  APPWRITE_ADMIN_USER_ID=' + admin.$id + '\n');
+}
+
+// ---- 3. wait for the columns, then add the 6 demo orders when SEED_DEMO_ORDERS=1 (never for a production site) ----
 // Columns are created in the background; documents can only be added once they are all "available".
 process.stdout.write('Waiting for columns');
 for (let i = 0; i < 120 && !noRead.has('attributes.read'); i++) {
@@ -146,8 +171,10 @@ for (let i = 0; i < 120 && !noRead.has('attributes.read'); i++) {
 }
 console.log('');
 
-const cur = await api('GET', `/databases/${DB}/collections/orders/documents?` + new URLSearchParams({ 'queries[0]': JSON.stringify({ method: 'limit', values: [100] }) }));
-if (!cur.ok) fail('read orders', cur);
+const cur = process.env.SEED_DEMO_ORDERS === '1' ? await api('GET', `/databases/${DB}/collections/orders/documents?` + new URLSearchParams({ 'queries[0]': JSON.stringify({ method: 'limit', values: [100] }) })) : null;
+if (cur && !cur.ok) fail('read orders', cur);
+if (!cur) console.log('Demo orders skipped (set SEED_DEMO_ORDERS=1 to add them to a test project).');
+else {
 const ids = new Set((cur.data.documents || []).map((d) => d.$id)), demoIds = new Set(DEMO.map((d) => d[0]));
 if ([...ids].some((id) => !demoIds.has(id))) console.log('Orders already holds real orders: demo orders not added.');
 else {
@@ -163,5 +190,6 @@ else {
     else if (c.status === 409) console.log('  exists   order ' + orderId);
     else fail('order ' + orderId, c);
   }
+}
 }
 console.log('\nSetup finished.');

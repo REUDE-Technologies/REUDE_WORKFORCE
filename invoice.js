@@ -1,6 +1,7 @@
 /* invoice.js - "Invoices (AI)" screen. Standalone: it adds a menu item to the platform and opens a full-screen panel. app.js is not changed.
    Flow: upload -> AI reads the file (server) -> review screen (original left, editable fields right, live checks) -> Confirm / Reject.
    Confirm only updates the matched purchase lines and EMPTY vendor details. It never changes stock. All checks run on the server (/api/invoice). */
+import * as aw from '/lib/appwrite.js';
 (function () {
   'use strict';
   var API = '/api/invoice', $ = function (s, r) { return (r || document).querySelector(s); };
@@ -23,10 +24,11 @@
   var ctx = { vendors: [], lines: [], comps: {}, users: [] }, auto = null, ai = null, drafts = [], cur = null, tab = 'upload', saved = [], root = null, body = null, busy = false;
   function who() {
     var id = null; try { id = localStorage.getItem('reude-acting-user'); } catch (e) { /* ignore */ }
-    var u = ctx.users.find(function (x) { return x.id === id; }) || { name: 'Admin', role: 'Admin' }; return { name: u.name, role: u.role };
+    var staff = window.reudeStaff; if (staff) return { name: staff.name, role: staff.role };
+    var u = ctx.users.find(function (x) { return x.id === id; }) || { name: 'Guest', role: 'Engineer' }; return { name: u.name, role: u.role };
   }
   function loadCtx() {
-    return fetch('/api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+    return aw.staffFetch('/api/state').then(function (r) { return r.json(); }).then(function (j) {
       var s = j && j.state; if (!s) return;
       ctx.users = s.users || []; ctx.vendors = Array.isArray(s.vendors) ? s.vendors : []; ctx.lines = Array.isArray(s.lines) ? s.lines : [];
       ctx.comps = {}; (Array.isArray(s.components) ? s.components : []).forEach(function (c) { ctx.comps[c.id] = c; });
@@ -75,7 +77,7 @@
   function b64(blob) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(',')[1] || ''); }; r.onerror = function () { rej(new Error('Could not read the file.')); }; r.readAsDataURL(blob); }); }
   function post(o) {
     o.by = who();
-    return fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('Error ' + r.status)); e.issues = j.issues; throw e; } return j; }); });
+    return aw.staffFetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('Error ' + r.status)); e.issues = j.issues; throw e; } return j; }); });
   }
 
   // ---------- reading one file
@@ -105,9 +107,9 @@
 
   // ---------- UI
   function toast(msg, bad) { var t = h('div', { class: 'inv-banner ' + (bad ? 'mock' : 'ro'), style: { position: 'fixed', bottom: '18px', left: '50%', transform: 'translateX(-50%)', zIndex: 9100, maxWidth: '90vw', boxShadow: '0 6px 24px rgba(0,0,0,.25)' } }, msg); document.body.appendChild(t); setTimeout(function () { t.remove(); }, bad ? 6000 : 3500); }
-  function open() { if (root) return; root = h('div', { class: 'inv-ov inv', onclick: function (e) { if (e.target === root) close(); } }); document.body.appendChild(root); document.body.style.overflow = 'hidden'; loadCtx().then(render); fetch(API).then(function (r) { return r.json(); }).then(function (j) { ai = !!j.ai; render(); }).catch(function () { ai = false; render(); }); render(); }
+  function open() { if (root) return; root = h('div', { class: 'inv-ov inv', onclick: function (e) { if (e.target === root) close(); } }); document.body.appendChild(root); document.body.style.overflow = 'hidden'; loadCtx().then(render); aw.staffFetch(API).then(function (r) { return r.json(); }).then(function (j) { ai = !!j.ai; render(); }).catch(function () { ai = false; render(); }); render(); }
   function close() { if (!root) return; root.remove(); root = null; document.body.style.overflow = ''; cur = null; }
-  function loadSaved() { return fetch(API + '?list=1', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { saved = j.invoices || []; }).catch(function () { saved = null; }); }
+  function loadSaved() { return aw.staffFetch(API + '?list=1').then(function (r) { return r.json(); }).then(function (j) { saved = j.invoices || []; }).catch(function () { saved = null; }); }
   function chip(t, c) { return h('span', { class: 'inv-chip' + (c ? ' ' + c : '') }, t); }
 
   function render() {
@@ -228,7 +230,7 @@
       h('tbody', null, saved.map(function (r) {
         return h('tr', null, h('td', null, new Date(r.ts).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })), h('td', null, r.invoiceNo || '-'), h('td', null, r.vendorName || '-', r.vendorGstin ? h('div', { class: 'inv-sug' }, r.vendorGstin) : null), h('td', null, r.invoiceDate || '-'), h('td', null, inr(r.grandTotal)),
           h('td', null, r.status === 'confirmed' ? (r.links || []).length + ' linked' : '-'), h('td', null, chip(r.status, r.status === 'confirmed' ? '' : 'g'), r.waiver ? h('div', { class: 'inv-sug' }, 'accepted with differences: ' + r.waiver.reason) : null, r.reason ? h('div', { class: 'inv-sug' }, r.reason) : null),
-          h('td', null, (r.by && r.by.name || '') + (r.by && r.by.role ? ' (' + r.by.role + ')' : '')), h('td', null, r.hasFile ? h('a', { href: API + '?file=' + encodeURIComponent(r.id), target: '_blank', rel: 'noopener' }, 'Open') : '-'));
+          h('td', null, (r.by && r.by.name || '') + (r.by && r.by.role ? ' (' + r.by.role + ')' : '')), h('td', null, r.hasFile ? h('button', { class: 'inv-btn sec', onclick: function () { aw.staffFetch(API + '?file=' + encodeURIComponent(r.id)).then(function (res) { if (!res.ok) throw new Error('Could not open the file.'); return res.blob(); }).then(function (blob) { var url = URL.createObjectURL(blob); window.open(url, '_blank', 'noopener'); setTimeout(function () { URL.revokeObjectURL(url); }, 60000); }).catch(function (e) { toast(e.message, true); }); } }, 'Open') : '-'));
       }))))));
   }
 

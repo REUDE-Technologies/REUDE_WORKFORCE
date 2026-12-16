@@ -3,11 +3,13 @@
 const L = require('./_lib.js');
 const { processNotifications } = require('./_mail.js');
 const S = require('./_stages.js');
+const access = require('./_access.js');
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return L.send(res, 405, { error: 'Use POST' });
   if (!L.sameOrigin(req)) return L.send(res, 403, { error: 'Cross-origin requests are not allowed' });
   if (L.limited('notify:' + L.ip(req), 10, 60000)) return L.send(res, 429, { error: 'Too many requests' });
   try {
+    await access.actor(req, ['Admin', 'Management']);
     const id = String(L.body(req).orderId || '');
     if (!L.ID_RE.test(id)) return L.send(res, 400, { error: 'Bad order id' });
     const out = await L.mutate(async (st) => {
@@ -18,6 +20,6 @@ module.exports = async (req, res) => {
       await processNotifications(st);
       return o.emailLog[o.emailLog.length - 1];
     });
-    return L.send(res, 200, { ok: !!out.ok, entry: out });
+    return L.send(res, out.ok ? 200 : 502, { ok: !!out.ok, entry: out, error: out.ok ? undefined : out.error });
   } catch (e) { return L.send(res, e.status || 500, { error: e.status ? e.message : 'Could not send right now.' }); }
 };

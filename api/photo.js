@@ -1,5 +1,6 @@
 'use strict';
-// Streams a work photo from private storage. Paths carry a random suffix, so they cannot be guessed.
+// Streams a work photo from private storage. Paths carry a random suffix, so they cannot be guessed;
+// the URL itself is the capability and is only shown to staff and to the people holding an access link.
 const { Readable } = require('stream');
 const L = require('./_lib.js');
 module.exports = async (req, res) => {
@@ -9,7 +10,7 @@ module.exports = async (req, res) => {
     const r = await L.getBlob(p);
     if (!r || r.statusCode !== 200) { res.statusCode = 404; return res.end('Not found'); }
     res.statusCode = 200; res.setHeader('Content-Type', r.blob.contentType || 'image/jpeg'); res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
     Readable.fromWeb(r.stream).pipe(res);
   } catch (e) { res.statusCode = 502; res.end('Photo unavailable'); }
 };

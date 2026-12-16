@@ -13,20 +13,39 @@
 </head>
 <body>
 <div id="boot" style="display:grid;place-items:center;height:100vh;font:15px system-ui;color:#5b6a7a">Loading REUDE platform…</div>
+<section id="entry" class="hide" aria-labelledby="entryTitle">
+  <div class="card">
+    <div class="hd"><h1 id="entryTitle">REUDE Workforce</h1></div>
+    <div class="bd col">
+      <p id="entryMessage" class="callout" role="status"></p>
+      <form id="staffLogin" class="col hide">
+        <label>Email<input type="email" name="email" autocomplete="username" required></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+        <button class="btn primary" type="submit">Sign in</button>
+      </form>
+      <button id="retryEntry" class="btn hide" type="button">Retry</button>
+      <button id="switchLogin" class="btn hide" type="button">Sign out</button>
+    </div>
+  </div>
+</section>
 <div class="app hide" id="app">
   <aside class="side" id="side" aria-label="Main navigation">
     <div class="brand"><div class="logo">R</div><div><b>REUDE</b><span>Order-to-Delivery</span></div></div>
     <div class="nav navpin" id="navpin"></div>
-    <div class="who"><label for="actas">Using the app as</label><select id="actas"></select><div class="small" style="margin-top:6px;color:#8fa4bd" id="actrole"></div></div>
+    <div class="who"><label for="actas">Using the app as</label><select id="actas"></select><div class="small" style="margin-top:6px;color:#8fa4bd" id="actrole"></div>
+      <div id="saveState" class="small mt-s" role="status"></div>
+      <button id="staffSignOut" class="btn sm mt-s hide" type="button">Sign out</button>
+    </div>
     <nav class="nav" id="nav"></nav>
   </aside>
   <div class="main">
-    <div id="memwarn" class="banner-mem hide">Browser storage is unavailable here, so changes will be lost when you close this tab. Export a backup from Admin → Data.</div>
+    <div id="syncwarn" class="banner-mem hide no-print" role="alert"></div>
+    <div id="memwarn" class="banner-mem hide">Browser storage is full or unavailable. Keep the tab open until changes sync. Export a workspace backup if needed.</div>
     <header class="top"><button class="btn menu-btn" id="menu" aria-label="Open menu">☰</button><div class="grow"><div class="crumb" id="crumb"></div><h1 id="title"></h1></div><div class="row" id="topright"></div></header>
     <main id="view" tabindex="-1"></main>
   </div>
 </div>
 <script type="module" src="/app.js"></script>
-<script src="/invoice.js" defer></script>
+<script type="module" src="/invoice.js"></script>
 </body>
 </html>

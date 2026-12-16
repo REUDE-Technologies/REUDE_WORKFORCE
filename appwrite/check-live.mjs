@@ -1,47 +1,42 @@
-// appwrite/check-live.mjs - opens the LIVE website in a real browser (fresh profile, nothing cached) and checks that
-// Orders and Live tracking show the 6 orders from Appwrite and no "Demo Mode" box. Changes nothing.
-//   SITE=https://reude-platform.vercel.app node appwrite/check-live.mjs      (needs: npm i playwright-core, and Chrome)
+// appwrite/check-live.mjs - smoke test of a deployed REUDE Workforce site in a real browser. Changes nothing.
+//   SITE=https://your-site.vercel.app node appwrite/check-live.mjs      (needs: npm i playwright-core, and Chrome)
+// Checks that the site is in staff mode (sign-in screen, no Demo Mode), that the workspace API refuses anonymous
+// requests, and that a customer page without an access link is refused.
 import { chromium } from 'playwright-core';
 import { existsSync, mkdirSync } from 'node:fs';
-const SITE = (process.env.SITE || 'https://reude-platform.vercel.app').replace(/\/+$/, '');
-const exe = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
+const SITE = (process.env.SITE || '').replace(/\/+$/, '');
+if (!SITE) { console.error('Set SITE to the deployed address.'); process.exit(1); }
+const exe = process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
 if (!exe) { console.error('No Chrome found on this machine.'); process.exit(1); }
 mkdirSync('live-shots', { recursive: true });
-const IDS = ['REUDE101', 'REUDE102', 'REUDE103', 'REUDE104', 'REUDE105', 'REUDE106'];
 let bad = 0; const check = (ok, msg) => { console.log((ok ? '  PASS  ' : '  FAIL  ') + msg); if (!ok) bad++; };
+const json = async (path, init) => { const r = await fetch(SITE + path, init); return { status: r.status, body: await r.json().catch(() => null) }; };
+
+console.log('Server');
+const config = await json('/api/config');
+check(config.status === 200 && config.body && config.body.staffRequired === true && !config.body.setupError, 'the site runs in staff mode with complete settings' + (config.body && config.body.setupError ? ' (' + config.body.setupError + ')' : ''));
+check((await json('/api/state')).status === 401, 'workspace API refuses anonymous requests');
+check((await json('/api/public?t=track&id=ORD-0001')).status === 404, 'a tracking page without an access link is refused');
+check((await json('/api/redu', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status === 401, 'AI assistant refuses anonymous requests');
+
+console.log('Browser');
 const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox'] });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const page = await ctx.newPage();
-const appwriteCalls = [];
-page.on('response', (r) => { if (/\/databases\/[^/]+\/collections\/orders\/documents/.test(r.url())) appwriteCalls.push(r.request().method() + ' ' + r.status()); });
 const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
-const body = () => page.evaluate(() => document.body.innerText);
-
-console.log('Orders page');
 await page.goto(SITE + '/#/orders', { waitUntil: 'domcontentloaded' });
-await page.waitForSelector('.trk-tbl tbody tr', { timeout: 30000 }).catch(() => {});
-await page.waitForTimeout(2500);
-let t = await body();
-await page.screenshot({ path: 'live-shots/orders.png' });
-check(!/Demo Mode/i.test(t), 'no "Demo Mode" box on Orders');
-check(IDS.every((id) => t.includes(id)), 'Orders lists REUDE101 to REUDE106');
-const kpis = await page.evaluate(() => [...document.querySelectorAll('.trk-kpis .kpi')].map((k) => (k.querySelector('.l')?.textContent || '') + '=' + (k.querySelector('.v')?.textContent || '')));
-console.log('  KPIs: ' + kpis.join(' | '));
-check(kpis.some((k) => { const m = /Total orders=(\d+)$/.exec(k); return m && +m[1] >= 6; }) && kpis.some((k) => /Revenue=₹[\d,]+$/.test(k)), 'Total orders is at least 6 and Revenue is shown (more orders may have been added)');
-
-console.log('Live tracking page');
-await page.goto(SITE + '/#/track', { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => /REUDE106/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {});
+await page.waitForSelector('#entry:not(.hide), #app:not(.hide)', { timeout: 30000 }).catch(() => {});
 await page.waitForTimeout(1500);
-t = await body();
-await page.screenshot({ path: 'live-shots/tracking.png' });
-check(!/Demo Mode/i.test(t), 'no "Demo Mode" box on Live tracking');
-check(IDS.every((id) => t.includes(id)), 'Live tracking lists REUDE101 to REUDE106');
-
-console.log('Where the orders came from');
-console.log('  requests to Appwrite orders collection: ' + (appwriteCalls.join(', ') || 'none'));
-check(appwriteCalls.some((c) => c === 'GET 200'), 'orders were read from Appwrite (HTTP 200), not from the browser');
-if (errors.length) console.log('  page errors: ' + errors.slice(0, 3).join(' | '));
+const text = await page.evaluate(() => document.body.innerText);
+await page.screenshot({ path: 'live-shots/entry.png' });
+check(await page.locator('#staffLogin').isVisible(), 'sign-in screen is shown');
+check(!/Demo Mode/i.test(text), 'no "Demo Mode" box');
+check(!(await page.locator('#app').isVisible()), 'the workspace is not shown before sign-in');
+await page.goto(SITE + '/shop', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1500);
+await page.screenshot({ path: 'live-shots/shop.png' });
+check(/Track your order/.test(await page.evaluate(() => document.body.innerText)), 'public website opens');
+check(!errors.length, 'no JavaScript errors' + (errors.length ? ': ' + errors.slice(0, 2).join(' | ') : ''));
 await browser.close();
-console.log(bad ? '\nLIVE SITE NOT CLEAN: ' + bad + ' check(s) failed.' : '\nLIVE SITE CLEAN: no Demo Mode, 6 orders from Appwrite.');
+console.log(bad ? '\nLIVE SITE NOT CLEAN: ' + bad + ' check(s) failed.' : '\nLIVE SITE CLEAN.');
 process.exit(bad ? 1 : 0);

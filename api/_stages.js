@@ -47,7 +47,8 @@ __export(stages_exports, {
   workProgress: () => workProgress
 });
 module.exports = __toCommonJS(stages_exports);
-var PUBLIC_URL = "https://reude-platform.vercel.app";
+var PUBLIC_URL = require("./_access.js").originFor(process.env);
+var withKey = (url, key) => key ? url + "#access=" + encodeURIComponent(key) : url;
 var STAGE_NAMES = ["PO Received", "Procurement Verified", "Tasks Assigned", "Components Tracked", "Assembly", "Testing / QA", "Delivered"];
 var STAGE_OWNERS = ["Sales / Admin", "Procurement", "Project Supervisor", "Procurement / Stores", "Mechanical / Electronics", "Electronics / QC", "Dispatch / Admin"];
 var WEIGHT = [0, 0.15, 0.3, 0.5, 0.7, 0.88, 1];
@@ -78,10 +79,10 @@ function stageRows(o) {
     return { n, name, owner: STAGE_OWNERS[i], state: done ? "done" : now ? "now" : "wait", at, expected, sub: n === 7 && now ? "Ready for dispatch" : null };
   });
 }
-var trackUrl = (id) => `${PUBLIC_URL}/track/${encodeURIComponent(id)}`;
-var taskUrl = (id, worker) => `${PUBLIC_URL}/task/${encodeURIComponent(id)}${worker ? "?w=" + encodeURIComponent(worker) : ""}`;
-var driverUrl = (id) => `${PUBLIC_URL}/driver/${encodeURIComponent(id)}`;
-var invoiceUrl = (id) => `${PUBLIC_URL}/invoice/${encodeURIComponent(id)}`;
+var trackUrl = (id, key) => withKey(`${PUBLIC_URL}/track/${encodeURIComponent(id)}`, key);
+var taskUrl = (id, worker, key) => withKey(`${PUBLIC_URL}/task/${encodeURIComponent(id)}${worker ? "?w=" + encodeURIComponent(worker) : ""}`, key);
+var driverUrl = (id, key) => withKey(`${PUBLIC_URL}/driver/${encodeURIComponent(id)}`, key);
+var invoiceUrl = (id, key) => withKey(`${PUBLIC_URL}/invoice/${encodeURIComponent(id)}`, key);
 function waNumber(phone) {
   let d = String(phone || "").replace(/\D/g, "");
   if (d.startsWith("00")) d = d.slice(2);

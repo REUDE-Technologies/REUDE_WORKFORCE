@@ -4,8 +4,27 @@
 const L = require('./_lib.js');
 const S = require('./_stages.js');
 const { processNotifications, companyOf } = require('./_mail.js');
+const crypto = require('crypto');
+const access = require('./_access.js');
 
 const live = (st, id) => (st.orders || []).find((o) => o.id === id && o.kind !== 'historical' && !o.cancelled);
+const keyOf = (req) => String(req.headers['x-reude-access'] || '').trim();
+const sameKey = (expected, given) => {
+  if (!expected || !given || expected.length !== given.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given));
+};
+const workerKeyFor = (st, o, name) => {
+  const task = (st.wtasks || []).find((t) => t.orderId === o.id && L.norm(t.worker) === L.norm(name) && t.workerKey);
+  return task ? task.workerKey : '';
+};
+// Every page requires the key that was shared with that person. Sites in local demo mode skip it.
+function authorise(req, st, o, view, worker) {
+  if (!access.settings().staffRequired) return;
+  const given = keyOf(req);
+  if (L.limited('pubkey:' + L.ip(req), 30, 60000)) throw new L.HttpError(429, 'Too many attempts. Wait a minute.');
+  const expected = view === 'driver' ? o.driverKey : view === 'worker' ? workerKeyFor(st, o, worker) : o.customerKey;
+  if (!sameKey(expected || '', given)) throw new L.HttpError(404, `We could not find order ${o.id}. Please open the link you received from REUDE.`);
+}
 const prodOf = (st, o) => (st.products || []).find((p) => p.id === o.productId) || {};
 const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const diffDays = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
@@ -21,6 +40,7 @@ async function readGps(id) {
   } catch (e) { return null; }
 }
 
+const photoLink = (url, key) => (url && key && access.settings().staffRequired ? url + '&k=' + encodeURIComponent(key) : url);
 async function track(st, o) {
   const tasks = (st.wtasks || []).filter((t) => t.orderId === o.id), eng = (st.tasks || []).filter((t) => t.orderId === o.id);
   const company = companyOf(st), set = st.settings || {}, now = Date.now();
@@ -37,7 +57,7 @@ async function track(st, o) {
     order: { id: o.id, customer: o.customer, contactName: o.contactName || '', product: prodOf(st, o).name || '', qty: o.qty, status: o.status, stage: o.stage, milestone: S.milestone(o), createdTs: o.createdTs || null, createdAt: o.createdAt || null, requiredDate: o.requiredDate || null, committedDate: committed, forecastDate: forecast, delivered: o.delivered || null, deliveredAt: o.deliveredAt || null, atRisk: !!o.atRisk, stageTimes: o.stageTimes || {}, customerPO: o.customerPO || '', address: o.address || '', unitPrice: o.unitPrice || null, trip },
     prediction: { date, daysVsCommitted: dv, label: o.delivered ? 'Delivered' : dv <= 0 ? 'On time' : `${dv} day${dv > 1 ? 's' : ''} late`, basis: tasks.length ? `${wp.done} of ${wp.total} workshop tasks done` : eng.length ? `${ed} of ${eng.length} tasks done` : 'Based on the current plan' },
     work: { total: wp.total, done: wp.done, working: wp.working, pct: wp.pct },
-    photos: tasks.filter((t) => t.photo).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt))).slice(0, 24).map((t) => ({ url: t.photo, task: t.name, by: t.doneBy || t.worker, at: t.doneAt })),
+    photos: tasks.filter((t) => t.photo).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt))).slice(0, 24).map((t) => ({ url: photoLink(t.photo, o.customerKey), task: t.name, by: t.doneBy || t.worker, at: t.doneAt })),
     trip, gps,
     payment: o.unitPrice ? { enabled: true, status: (o.payment && o.payment.status) || 'Unpaid', subtotal: tot.sub, gst: tot.gst, gstPct: tot.gstPct, total: tot.total, upiId: set.upiId || '', upiLink: set.upiId ? S.upiLink({ vpa: set.upiId, name: company.name, amount: tot.total, note: o.id }) : '', ref: (o.payment && o.payment.ref) || '' } : { enabled: false },
     rating: o.rating ? { stars: o.rating.stars, comment: o.rating.comment || '', name: o.rating.name || '', ts: o.rating.ts } : null,
@@ -46,9 +66,9 @@ async function track(st, o) {
 }
 function worker(st, o, w) {
   const all = (st.wtasks || []).filter((t) => t.orderId === o.id);
-  const workers = [...new Map(all.map((t) => [L.norm(t.worker), t.worker])).values()];
-  const me = w ? workers.find((n) => L.norm(n) === L.norm(w)) || null : null;
-  const pub = (t) => ({ id: t.id, name: t.name, expected: t.expected || null, notes: t.notes || '', status: t.status, startedAt: t.startedAt || null, doneAt: t.doneAt || null, doneBy: t.doneBy || '', photo: t.photo || null, photoSkipped: !!t.photoSkipped });
+  const me = w ? [...new Map(all.map((t) => [L.norm(t.worker), t.worker])).values()].find((n) => L.norm(n) === L.norm(w)) || null : null;
+  const workers = me ? [me] : [];
+  const pub = (t) => ({ id: t.id, name: t.name, expected: t.expected || null, notes: t.notes || '', status: t.status, startedAt: t.startedAt || null, doneAt: t.doneAt || null, doneBy: t.doneBy || '', photo: photoLink(t.photo, t.workerKey) || null, photoSkipped: !!t.photoSkipped });
   return { ok: true, now: new Date().toISOString(), order: { id: o.id, product: prodOf(st, o).name || '', qty: o.qty }, workers, me, tasks: me ? all.filter((t) => L.norm(t.worker) === L.norm(me)).map(pub) : [] };
 }
 async function driver(st, o) {
@@ -85,6 +105,7 @@ async function savePhoto(orderId, taskId, dataUrl) {
 async function act(req, res) {
   if (!L.sameOrigin(req)) return L.send(res, 403, { ok: false, error: 'Cross-origin requests are not allowed' });
   const b = L.body(req), a = String(b.a || ''), me = L.ip(req);
+  const worker = L.clip(b.worker, 80);
   if (L.limited('pub:' + me, a === 'trip-gps' ? 12 : 40, 60000)) return L.send(res, 429, { ok: false, error: 'Too many requests, wait a moment.' });
   const id = String(b.id || '');
   if (a !== 'enquiry' && !L.ID_RE.test(id)) return L.send(res, 400, { ok: false, error: 'Bad order id' });
@@ -100,7 +121,11 @@ async function act(req, res) {
     return L.send(res, 200, { ok: true });
   }
 
-  if (a === 'trip-gps') { // no state read: tiny overwrite of one small file
+  if (a === 'trip-gps') {
+    const cur = await L.readState();
+    const o = cur.state && live(cur.state, id); if (!o) return L.send(res, 404, { ok: false, error: 'Order not found' });
+    authorise(req, cur.state, o, 'driver');
+    if (!o.trip || o.trip.status !== 'On the way') return L.send(res, 409, { ok: false, error: 'Start the trip first.' });
     const lat = +b.lat, lng = +b.lng;
     if (!(lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180)) return L.send(res, 400, { ok: false, error: 'Bad position' });
     if (L.limited('gps:' + id, 4, 60000)) return L.send(res, 200, { ok: true, skipped: true });
@@ -108,21 +133,27 @@ async function act(req, res) {
     return L.send(res, 200, { ok: true });
   }
 
+  const views = { 'task-start': 'worker', 'task-done': 'worker', rate: 'track', 'pay-claim': 'track', 'trip-start': 'driver', 'trip-delivered': 'driver' };
+  if (!views[a]) return L.send(res, 400, { ok: false, error: 'Unknown action' });
+  const before = await L.readState();
+  const target = before.state && live(before.state, id); if (!target) return L.send(res, 404, { ok: false, error: 'Order not found' });
+  authorise(req, before.state, target, views[a], worker);
   let photoUrl = null;
   if (a === 'task-done' && b.photo && !b.skipPhoto) photoUrl = await savePhoto(id, L.clip(b.taskId, 20).replace(/[^A-Za-z0-9-]/g, ''), b.photo);
 
   const out = await L.mutate(async (st) => {
     const o = live(st, id); if (!o) throw new L.HttpError(404, 'Order not found');
+    authorise(req, st, o, views[a], worker);
     const now = new Date().toISOString();
     switch (a) {
       case 'task-start': {
-        const t = findTask(st, o, b.taskId, b.worker);
+        const t = findTask(st, o, b.taskId, worker);
         if (t.status === 'Done') throw new L.HttpError(409, 'This task is already done.');
         if (t.status !== 'Working') { t.status = 'Working'; t.startedAt = now; ev(t, 'start', t.worker); L.pushNote(st, { title: `${t.worker} started ${t.name}`, body: o.id, link: `#/orders/${o.id}/tasks`, sev: 'info' }); }
         return { task: pubTask(t) };
       }
       case 'task-done': {
-        const t = findTask(st, o, b.taskId, b.worker);
+        const t = findTask(st, o, b.taskId, worker);
         if (t.status !== 'Done') {
           t.status = 'Done'; t.startedAt ||= now; t.doneAt = now; t.doneBy = t.worker;
           if (photoUrl) { t.photo = photoUrl; ev(t, 'photo', t.worker); } else t.photoSkipped = true;
@@ -154,6 +185,7 @@ async function act(req, res) {
         return { trip: tripOf(o) };
       }
       case 'trip-delivered': {
+        if (!o.trip || o.trip.status !== 'On the way') throw new L.HttpError(409, 'Start the trip before marking it delivered.');
         o.trip = { ...(o.trip || {}), status: 'Delivered', deliveredAt: now, note: L.clip(b.note, 200) };
         L.pushNote(st, { title: `${o.id}: driver marked delivered`, body: 'Record the delivery in the Dispatch tab to close the order.', link: `#/orders/${o.id}/dispatch`, sev: 'high' });
         await processNotifications(st);
@@ -162,6 +194,7 @@ async function act(req, res) {
       default: throw new L.HttpError(400, 'Unknown action');
     }
   });
+  if (a === 'task-done' && photoUrl && !(out.task && out.task.photo === photoUrl)) { /* An earlier completion kept its own photo. */ }
   return L.send(res, 200, { ok: true, ...out });
 }
 
@@ -176,12 +209,13 @@ module.exports = async (req, res) => {
     if (t === 'site') return L.send(res, 200, site(cur.state), { 'Cache-Control': 'public, max-age=30' });
     if (!L.ID_RE.test(id)) return L.send(res, 400, { ok: false, error: 'Bad order id' });
     const o = live(cur.state, id); if (!o) return L.send(res, 404, { ok: false, error: `We could not find order ${id}. Please check the link.` });
+    if (!['track', 'worker', 'driver'].includes(t)) return L.send(res, 400, { ok: false, error: 'Unknown view' });
+    authorise(req, cur.state, o, t, L.clip(q.w, 80));
     if (t === 'track') return L.send(res, 200, await track(cur.state, o));
-    if (t === 'worker') return L.send(res, 200, worker(cur.state, o, q.w));
-    if (t === 'driver') return L.send(res, 200, await driver(cur.state, o));
-    return L.send(res, 400, { ok: false, error: 'Unknown view' });
+    if (t === 'worker') return L.send(res, 200, worker(cur.state, o, L.clip(q.w, 80)));
+    return L.send(res, 200, await driver(cur.state, o));
   } catch (e) {
-    console.error('public', e && e.message);
+    if (!e.status) console.error('public', e && e.message);
     return L.send(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Something went wrong. Please try again.' });
   }
 };
