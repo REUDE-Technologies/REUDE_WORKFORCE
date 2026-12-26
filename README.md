@@ -24,6 +24,27 @@ outbound messaging in this mode. Server workspace, photo and public data routes 
 To switch to the staff version, remove the variable, complete the configuration below and redeploy.
 No prototype records are imported. A missing setting never enables the walkthrough automatically.
 
+### Review the sample order as a team
+
+In one browser profile, switch roles using **Using the app as**. On the dashboard,
+**My actions** opens the relevant order tab and **Waiting on** shows the next handoff.
+These role switches simulate a workflow; they are not sign-ins or access control.
+
+1. **Admin:** accept ORD-0001. **Procurement:** select a supplier quote, obtain approval,
+   raise the PO and record accepted quantities. Management reviews quotes over the limit.
+2. **Management, Procurement or Admin:** assign production task owners and due dates.
+   Issue the kit once all parts are reserved and assignments are complete.
+3. **Engineer:** sign each unit traveller and record test evidence. **QC:** try a failure,
+   rework and retest, then certify each unit. The four built-in production tasks follow
+   these checks. Worker-view jobs do not certify units or advance production.
+4. **Admin or Management:** dispatch every unit. Try **Driver view**: a delivery report
+   leaves the order awaiting receipt. Record proof and installation sign-off per unit
+   in **Dispatch** to enable a customer rating. Close the cost report to finish.
+
+Production records drive the dashboard, live tracking and customer timeline. There is no
+separate shipment scan control in this mode. Before enabling shared data, review who may
+approve a purchase, release a kit, sign QC, verify receipt and close the costs.
+
 ## Who can open what (staff deployment)
 
 | Who | How they get in | What they see |
