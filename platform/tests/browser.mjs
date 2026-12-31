@@ -127,6 +127,34 @@ try {
     console.log(`Sign-in and dashboard: ${role}`);
   }
   const { CEO, Finance, CPO } = retained;
+  // Run the real browser timer against a controlled clock, never a production site.
+  const sampleClock = await browser.newPage({ viewport: desktop, serviceWorkers: 'block' });
+  let syncRequests = 0;
+  await sampleClock.route('**/*', routeLocal);
+  await sampleClock.addInitScript(() => localStorage.setItem('reude-3d', 'off'));
+  await sampleClock.clock.install();
+  sampleClock.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/sync') syncRequests++;
+  });
+  await sampleClock.goto(staff);
+  await sampleClock.locator('#gf input[name=email]').fill(team.CEO.email);
+  await sampleClock.locator('#gf input[name=password]').fill(password);
+  await sampleClock.locator('#gf button[type=submit]').click();
+  await sampleClock.locator('#page h1').first().waitFor();
+  const baseline = syncRequests;
+  const nextSync = () => sampleClock.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/sync' && response.status() === 200);
+  await sampleClock.clock.fastForward(45_000);
+  assert.equal(syncRequests, baseline, 'No 20-second polling');
+  await Promise.all([nextSync(), sampleClock.clock.fastForward(15_000)]);
+  assert.equal(syncRequests, baseline + 1, 'One active refresh per minute');
+  await sampleClock.clock.fastForward(6 * 60_000);
+  assert.equal(syncRequests, baseline + 1, 'No requests at an idle desk');
+  await Promise.all([nextSync(), sampleClock.keyboard.press('Shift')]);
+  assert.equal(syncRequests, baseline + 2, 'One catch-up on activity');
+  await sampleClock.close();
+  console.log('PASS: one-minute refresh, idle pause and immediate catch-up');
+
   await action(CEO, 'enquiry').click();
   assert.equal(await field(CEO, 'requiredDate').getAttribute('placeholder'), 'dd/mm/yyyy');
   await CEO.locator('#dlg [data-x]').first().click();

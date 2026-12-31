@@ -101,29 +101,37 @@ async function refresh() {
   }
 }
 
-// Keep normal refresh while in use, but avoid polling an unattended desk all day.
+// A saved change still syncs immediately via api.act. Background polling is
+// only for other people's changes; inactive tabs catch up once when resumed.
+const POLL_MS = 60_000;
+const IDLE_MS = 5 * POLL_MS;
 let lastActivity = Date.now();
-let lastPoll = 0;
-function activity() {
-  const now = Date.now();
-  const wasIdle = now - lastActivity > 5 * 60_000;
-  lastActivity = now;
-  if (wasIdle && now - lastPoll > 20_000) {
-    lastPoll = now;
-    refresh();
-  }
-}
-for (const event of ['pointerdown', 'keydown', 'focus']) {
-  addEventListener(event,activity,{passive:true});
-}
-setInterval(() => {
-  if (!S.me || document.hidden || inPage()) return;
-  const now = Date.now();
-  if (now - lastActivity > 5 * 60_000 && now - lastPoll < 120_000) return;
-  lastPoll = now;
+let lastCheck = lastActivity;
+function poll(now, force = false) {
+  if (syncing || !S.me || inPage() || document.hidden || !navigator.onLine) return;
+  if (!force && (now - lastActivity >= IDLE_MS || now - lastCheck < POLL_MS)) return;
+  lastCheck = now;
   refresh();
-},20_000);
-addEventListener('online', refresh);
-document.addEventListener('visibilitychange', refresh);
+}
+function resume() {
+  const now = Date.now();
+  const inactive = now - lastActivity >= IDLE_MS;
+  lastActivity = now;
+  if (inactive) poll(now, true);
+}
+for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'focus']) {
+  addEventListener(event, resume, { passive: true });
+}
+setInterval(() => poll(Date.now()), POLL_MS);
+addEventListener('online', () => {
+  if (Date.now() - lastActivity < IDLE_MS) poll(Date.now(), true);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  const now = Date.now();
+  lastActivity = now;
+  // The focus event can fire with visibilitychange. Avoid a second catch-up.
+  if (now - lastCheck > 2_000) poll(now, true);
+});
 async function begin() { try { const tk = /^\/track\/([\w-]+)$/.exec(location.pathname); if (tk) { S.state = { demo: false }; return trackPage(tk[1]); } await api.state(); if (S.state.user && !S.state.user.mustChange) { S.seq = -1; await api.sync(true); draw.seq = S.seq; } else S.me = null; draw(); if (S.me && !S.me.profileDone && !S.demo) DO.profile({}); } catch (e) { root.innerHTML = `<div class="boot"><h1>${h(e.message)}</h1><p><button class="btn" data-do="reload">Try again</button></p></div>`; } return undefined; }
 begin();
