@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { timingSafeEqual } from 'node:crypto';
+import { checkRoute, officeHeaders } from '../frontend/lib/policy.mjs';
 import { Refused } from '../frontend/public/core/util.mjs';
 
 export function json(data, status = 200, headers = {}) {
@@ -52,4 +53,35 @@ export function problem(error) {
 // One stable object ID is shared by the one-time receiver and the permanent API.
 export function office(env) {
   return env.OFFICE.getByName('reude-office-v1', { locationHint: 'apac' });
+}
+
+// All staff addresses use the same origin check and the same office identifier.
+export async function dispatch(request, env, fromGateway) {
+  const url = new URL(request.url);
+  const staffOrigin = env.STAFF_ORIGIN;
+  const origin = request.headers.get('origin');
+  if (fromGateway && origin !== staffOrigin) return json({ error: 'Not found.' }, 404);
+  const siteURL = fromGateway && staffOrigin ? new URL(url.pathname + url.search, staffOrigin) : url;
+  const rejected = checkRoute(
+    siteURL,
+    request.method,
+    origin,
+    request.headers.get('sec-fetch-site'),
+    staffOrigin,
+  );
+  if (rejected) return json({ error: 'Request not available.' }, rejected);
+  const ip = request.headers.get(fromGateway ? 'x-office-ip' : 'cf-connecting-ip');
+  const headers = officeHeaders(request.headers.get('content-type'), request.headers.get('cookie'), ip);
+  try {
+    return await office(env).fetch(
+      new Request(request.url, {
+        method: request.method,
+        headers,
+        body: request.body,
+        redirect: 'manual',
+      }),
+    );
+  } catch {
+    return json({ error: 'Workspace unavailable. Refresh before retrying.' }, 503);
+  }
 }

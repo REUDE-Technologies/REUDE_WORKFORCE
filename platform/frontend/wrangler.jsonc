@@ -1,0 +1,26 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "reude-workforce",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "send_metrics": false,
+  "env": {
+    "production": {
+      "vars": {
+        "STAFF_ORIGIN": "https://workforce.reude.tech"
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "OFFICE",
+            "class_name": "Workspace",
+            "script_name": "reude-workforce-32"
+          }
+        ]
+      }
+    }
+  }
+}
