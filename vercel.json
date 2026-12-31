@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "feature/platform-3-2-cloudflare-free": false } },
   "buildCommand": "node vercel-build.mjs",
   "outputDirectory": "dist",
   "functions": {

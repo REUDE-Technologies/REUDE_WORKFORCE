@@ -1,0 +1,38 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "reude-workforce-32",
+  "main": "cloud/site.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "send_metrics": false,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "OFFICE",
+        "class_name": "Workspace"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "reude-office-1",
+      "new_sqlite_classes": [
+        "Workspace"
+      ]
+    }
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./frontend/public",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  }
+}

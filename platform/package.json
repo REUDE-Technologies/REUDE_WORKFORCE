@@ -1,0 +1,25 @@
+{
+  "name": "reude-platform-cloud",
+  "version": "3.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "check:receiver": "wrangler deploy --config wrangler.receiver.jsonc --dry-run",
+    "inventory": "node tools/transfer.mjs --inventory",
+    "check:site": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@neondatabase/serverless": "1.2.2",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "playwright-core": "1.66.0",
+    "prettier": "3.8.1",
+    "wrangler": "4.177.0"
+  }
+}

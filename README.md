@@ -1,5 +1,12 @@
 # REUDE Workforce
 
+> **Staff platform 3.2** — [Open the application and release instructions](platform/README.md).
+> Run the staff platform from `platform/`, not from this repository root. It uses server-side checks,
+> 11 roles, audited corrections and one Cloudflare Workers Free deployment. The files at the root
+> remain the earlier Workforce application. No live office data is imported by this branch.
+
+## Earlier Workforce application
+
 Order-to-delivery platform for REUDE Technologies: a customer order becomes a project, the platform works out what has to be bought, raises purchase requests, generates tasks and follows the order through assembly, testing and dispatch.
 
 | Stage | What the platform handles |
