@@ -1,6 +1,19 @@
 # REUDE Platform 3.2 · Workforce
 
-This is the staff application, not a browser-only demo. It keeps the REUDE project engine, approvals, role-based views, audit chain and same-origin API. The default Cloudflare build uses Static Assets and a single SQLite-backed Durable Object, with no external database or Vercel function required after cutover. The rest of the repository is the earlier Workforce implementation. **Build this application from the platform directory only.**
+This is the staff application, not a browser-only demo. It keeps the REUDE project engine, approvals, role-based views, audit chain and same-origin API. Cloudflare Pages uses a bound SQLite-backed Durable Object, with no external database or Vercel function required. The rest of the repository is the earlier Workforce implementation. **Build this application from the platform directory only.**
+
+## Staff and practice sites
+
+- **Staff:** https://workforce.reude.tech/ uses Cloudflare Pages with an API binding to the Workforce Worker. This release starts a new, empty SQLite workspace. The former office has no route in this deployment and is retained for recovery only. Its users, passwords, sessions and records have not been imported.
+- **First Admin only:** open the private **REUDE Admin Setup** launcher under the original Windows account on the setup PC. Choose the name, work email and a unique password (at least 15 characters) on the HTTPS staff site, confirm and select **Create Admin**. A new launch gives another 15 minutes until the first successful save. Reopening it once setup is complete only leads to normal staff sign-in. Never send the launcher or the private setup tab to a tester. The deployment has only the public verification key; no password or default Admin is provisioned.
+- **After saving:** complete **Your details**, check **Company rules**, and add a named CEO via **People → New account**. Give each staff member an individual login. Keep at least two authorized people with working access. The setup tool is not password recovery. Future Admins are added from **People** by the CEO or an Admin.
+- **Public practice:** https://reude-workforce-demo.pages.dev/ uses the sample ID `REUDE-DEMO` with no password. The 11 roles are fictitious. Every tab has a separate in-memory office; refresh or select **Start over** to discard edits. Do not enter private or company data.
+
+### Release safeguards
+
+Deploy the staff Worker and the staff Pages project together. Git alone is not a deployment. Keep the production origin, object ID and class stable. Preserve the configured `FIRST_ADMIN_P256` public key until the owner finishes; `--keep-vars` protects existing settings. Never distribute an unprotected signing key, production database, backup, setup URL or Windows-bound binary in source control. If the PC is replaced before setup, an authorized deployment owner must rotate only the public setup key on the still-empty office. Once activated neither a new key nor a new invitation reopens setup. Do not reset the database or restore a historical Worker to recover a login. No publicly usable setup or password reset code is provided.
+
+The archived PostgreSQL migration procedure below is not part of the current clean deployment. Do not run the receiver on this production Worker. The separate historical sandbox requires `WORKSPACE_MODE=migrated` on an isolated non-production origin; never use it on production.
 
 ## What changed
 
@@ -36,7 +49,7 @@ The browser test uses a separate headless Chrome profile, an in-process SQLite W
 * An **existing Workers Paid account** requires explicit owner approval for shared, metered usage. A new Worker shares the subscription with other workloads. Workers, Durable Object requests, duration, read/write operations and stored data can incur charges beyond the included allowances. This branch does not create a trial, change a plan, manage billing or set account-wide limits or alerts. Do not change any of those without a separate decision from the account owner.
 * Confirm the exact account and inspect [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [billable usage](https://developers.cloudflare.com/billing/manage/billable-usage/). Deploy from the platform directory with an explicitly pinned account. Do not publish the repository root, migration data or secrets. The local tests and dry runs incur no cloud usage.
 
-## Controlled switch from the original office
+## Historical reference only: controlled switch from the original office
 
 These are manual operator steps. No credentials, snapshots, personal information, reports or production exports belong in the repository. The destination has no public first-owner signup, demo login or reset route. It fails closed until a verified migration is active.
 

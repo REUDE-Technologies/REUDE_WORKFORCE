@@ -137,3 +137,16 @@ dialog{border:0;border-radius:14px;padding:0;width:min(680px,calc(100vw - 24px))
 .changes {margin-top: 6px; max-width: 28rem; font-size: .83rem; overflow-wrap: anywhere}
 .changes summary {cursor: pointer; color: var(--ortext); font-weight: 600}
 .changes p {margin: 6px 0; line-height: 1.45}
+/* Keep the pending office distinct from both normal staff login and the practice site. */
+.gate-tag{font-size:12px;line-height:1.4;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:var(--ortext)}
+.gate .setup-wait,.gate .setup-form{max-width:610px;gap:14px;align-content:center}
+.gate .setup-wait img,.gate .setup-form img{width:164px;margin-bottom:9px}
+.gate .setup-form input:not([type=checkbox]){min-height:42px}
+.gate .practice-link{border-top:1px solid var(--line);padding-top:18px;margin-top:10px;display:grid;gap:6px;font-size:14px}
+.practice-link a{color:var(--ortext);font-weight:650;text-underline-offset:3px;width:fit-content}
+.gate .setup-wait h1,.gate .setup-form h1{font-size:clamp(24px,2.15vw,32px);letter-spacing:-.025em}
+@media(max-height:820px),(max-width:600px){
+  .gate .setup-form,.gate .setup-wait{padding-block:21px;gap:10px}
+  .gate .setup-form img,.gate .setup-wait img{width:143px;margin-bottom:4px}
+  .gate .setup-form .f{gap:3px}
+}

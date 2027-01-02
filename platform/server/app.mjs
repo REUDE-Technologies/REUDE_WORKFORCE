@@ -44,6 +44,13 @@ const goodPassword = (p) =>
 const cookie = (value, seconds) =>
   `__Host-reude=${value}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${seconds}`;
 
+// Send the cookie only after the enclosing transaction commits.
+export function startSession(t, id) {
+  const token = randomBytes(32).toString('base64url');
+  t.addSession(hashOf(token), id, Date.now() + WEEK);
+  return cookie(token, WEEK / 1000);
+}
+
 async function readJson(request) {
   need(/^application\/json(?:;|$)/i.test(request.headers.get('content-type') || ''), 'Send JSON.', 415);
   const body = await readBody(request, 2_000_000);
@@ -114,14 +121,13 @@ export function createApp(store) {
         login?.hash || '00'.repeat(16) + ':' + '00'.repeat(64),
       );
       need(ok && login, refused, 401);
-      const token = randomBytes(32).toString('base64url');
-      await store.tx(async (t) => {
+      const session = await store.tx(async (t) => {
         const current = await find(t);
         need(current && current.id === user.id && t.login(user.id)?.hash === login.hash, refused, 401);
-        t.addSession(hashOf(token), user.id, Date.now() + WEEK);
         await engine.record(current, 'login', 'Signed in', t);
+        return startSession(t, current.id);
       });
-      return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, WEEK / 1000) });
+      return json({ ok: true }, 200, { 'Set-Cookie': session });
     }
     const me = whoami(request);
     need(me, 'Please sign in.', 401);

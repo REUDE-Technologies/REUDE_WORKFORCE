@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { timingSafeEqual } from 'node:crypto';
-import { checkRoute, officeHeaders } from '../frontend/lib/policy.mjs';
+import { checkRoute, officeHeaders, STAFF_HOST, STAFF_ROOM } from '../frontend/lib/policy.mjs';
 import { Refused } from '../frontend/public/core/util.mjs';
 
 export function json(data, status = 200, headers = {}) {
@@ -50,7 +50,7 @@ export function problem(error) {
   );
 }
 
-// One stable object ID is shared by the one-time receiver and the permanent API.
+// The historical migration receiver is tied to the original database, not the new office.
 export function office(env) {
   return env.OFFICE.getByName('reude-office-v1', { locationHint: 'apac' });
 }
@@ -73,7 +73,10 @@ export async function dispatch(request, env, fromGateway) {
   const ip = request.headers.get(fromGateway ? 'x-office-ip' : 'cf-connecting-ip');
   const headers = officeHeaders(request.headers.get('content-type'), request.headers.get('cookie'), ip);
   try {
-    return await office(env).fetch(
+    const target = staffOrigin === STAFF_HOST
+      ? env.OFFICE.getByName(STAFF_ROOM, { locationHint: 'apac' })
+      : office(env);
+    return await target.fetch(
       new Request(request.url, {
         method: request.method,
         headers,

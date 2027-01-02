@@ -27,7 +27,7 @@ export async function sandbox() {
       write: false,
       target: 'es2022',
     });
-    const env = { STAFF_ORIGIN: staff };
+    const env = { STAFF_ORIGIN: staff, WORKSPACE_MODE: 'migrated' };
     if (name === 'receive') env.REUDE_TRANSFER_SECRET = transfer;
     if (name === 'worker') env.REUDE_GATEWAY_SECRET = bridge;
     mf = new Miniflare(

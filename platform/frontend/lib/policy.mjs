@@ -1,4 +1,7 @@
 // A narrow same-origin API, not an arbitrary forwarder. Fail closed on missing config.
+// Production is pinned by the deployment, never by a request parameter.
+export const STAFF_HOST = 'https://workforce.reude.tech';
+export const STAFF_ROOM = 'reude-workforce-staff-v2';
 const READ = new Set(['state', 'sync', 'log', 'verify', 'export']);
 const WRITE = new Set(['login', 'logout', 'password', 'act']);
 
@@ -21,6 +24,7 @@ export function checkRoute(url, method, origin, fetchSite, expected) {
   const path = url.pathname.slice(5);
   const track = /^track\/[a-zA-Z0-9_-]{21,100}$/.test(path);
   if (method === 'GET' && (READ.has(path) || track || /^file\/F-[a-zA-Z0-9_-]+$/.test(path))) return 0;
+  if (method === 'POST' && path === 'setup' && expected === STAFF_HOST) return 0;
   if (method === 'POST' && (WRITE.has(path) || track)) return 0;
   if (method === 'PUT' && path === 'file') return 0;
   return 404;

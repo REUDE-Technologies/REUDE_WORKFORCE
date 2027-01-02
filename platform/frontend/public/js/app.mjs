@@ -35,24 +35,110 @@ async function replay() {
 }
 
 function gate() {
-  loose(); const s = S.state, d = s.demo, setup = s.needsSetup, must = s.user?.mustChange; const f = (k, t, type = 'text', ex = '') => `<label class="f">${t}<input id="g-${k}" name="${k}" type="${type}" required ${ex}></label>`;
-  root.innerHTML = `<div class="gate"><div class="gate-intro"><div class="gate-copy"><strong>From first enquiry to long after delivery</strong><span>One place for hardware, software, subscriptions, maintenance contracts, services and internal projects.</span></div><div class="v3" id="gatev"></div></div>${d ? `<section>${logo}<h1>Choose who you are</h1><p class="mute">Each role has its own home page and permissions. This is a demo with made-up customers, prices and test data.</p><div class="who">${ROLE_NAMES.map((r) => { const u = s.sample.find((x) => x.role === r); return u ? `<button type="button" data-do="as" data-id="${u.id}"><strong>${h(r)}</strong><small>${h(ROLES[r].blurb)}</small></button>` : ''; }).join('')}</div></section>` : `<form id="gf">${logo}<h1>${setup ? 'Set up the platform' : must ? 'Choose your own password' : 'Sign in'}</h1><div class="err" hidden role="alert"></div>${setup ? `<p class="mute">Use the private setup code once to create the first Admin or CEO account.</p>${f('code', 'One-time setup code', 'password', 'autocomplete="off"')}${f('name', 'Your name')}<label class="f">Your role<select id="g-role" name="role"><option>Admin</option><option>CEO</option></select></label>${f('email', 'Work email', 'email', 'autocomplete="username"')}${f('password', 'Password, 10 characters or more', 'password', 'minlength="10" autocomplete="new-password"')}${s.canImport ? '<label class="ck"><input type="checkbox" name="previous"><span>Import the saved parts, vendors, offerings and purchase history from version 2.</span></label>' : '<p class="small mute">Add your team under People after signing in.</p>'}` : must ? `${f('old', 'Temporary password', 'password', 'autocomplete="current-password"')}${f('password', 'New password, 10 characters or more', 'password', 'minlength="10" autocomplete="new-password"')}` : `${f('email', 'Work email', 'email', 'autocomplete="username"')}${f('password', 'Password', 'password', 'autocomplete="current-password"')}`}<button class="btn go" type="submit">${setup ? 'Create account' : must ? 'Save password' : 'Sign in'}</button>${setup || must ? '' : '<p class="small mute">Forgotten it? Ask IT Support or Admin for a new one.</p>'}</form>`}</div>`;
-  load3d(document.getElementById('gatev'), (t) => { const v = new t.BuildView(document.getElementById('gatev'), { look: 'blocks', total: 12, dark: true }); v.set(8, 12); v.onsize = (w, hh) => { v.cam.fov = w / hh < 1 ? 58 : 44; }; v.size(); return v; });
-  const g = document.getElementById('gf'); if (g) g.onsubmit = async (e) => { e.preventDefault(); const b = Object.fromEntries(new FormData(g)), er = g.querySelector('.err');
+  loose();
+  const state = S.state;
+  const first = state.needsSetup && !state.demo;
+  const create = first && state.setupEnds > Date.now();
+  const must = state.user?.mustChange;
+  const title = create ? 'Create your Admin account' : first ? 'Staff access is not open yet' :
+    must ? 'Choose your own password' : 'Sign in';
+  const field = (name, label, type, attrs) => `<label class="f" for="g-${name}">${label}
+    <input id="g-${name}" name="${name}" type="${type}" required ${attrs}></label>`;
+  const email = field('email', 'Work email', 'email', 'maxlength="120" autocomplete="username" autocapitalize="none" spellcheck="false"');
+  const hero = first
+    ? '<strong>REUDE Workforce</strong><span>One workspace for your people, projects and payments.</span>'
+    : '<strong>From first enquiry to long after delivery</strong><span>One place for hardware, software, subscriptions, maintenance contracts, services and internal projects.</span>';
+  const waiting = `<section class="setup-wait">${logo}
+    <div class="gate-tag">Staff workspace</div><h1>${title}</h1>
+    <p class="mute">Your first Admin needs to finish setup. If you’re the owner, open <strong>REUDE Admin Setup</strong> on the setup PC.</p>
+    ${state.setupProblem ? `<p class="err" role="alert">${h(state.setupProblem)}</p>` : ''}
+    <button type="button" class="btn go" data-do="reload">Check again</button>
+    <div class="practice-link"><strong>Just exploring?</strong>
+      <span class="mute">Use sample ID <b>REUDE-DEMO</b>. No staff password needed.</span>
+      <a href="https://reude-workforce-demo.pages.dev/" target="_blank" rel="noopener noreferrer">Open the separate demo ↗</a>
+    </div>
+  </section>`;
+  const fields = create ? `
+    <p class="mute">Use your own work email. This is the first login for the new office.</p>
+    ${field('name', 'Your name', 'text', 'maxlength="80" autocomplete="name" pattern=".*\\S.*"')}
+    ${email}
+    ${field('password', 'New password · at least 15 characters', 'password', 'minlength="15" maxlength="200" autocomplete="new-password"')}
+    ${field('confirm', 'Confirm password', 'password', 'minlength="15" maxlength="200" autocomplete="new-password"')}
+    <label class="ck"><input type="checkbox" id="show-passwords"><span>Show passwords</span></label>` : must
+    ? field('old', 'Temporary password', 'password', 'autocomplete="current-password"') +
+      field('password', 'New password, 10 characters or more', 'password', 'minlength="10" maxlength="200" autocomplete="new-password"')
+    : email + field('password', 'Password', 'password', 'maxlength="200" autocomplete="current-password"');
+  const form = `<form id="gf" method="post" class="${create ? 'setup-form' : ''}">${logo}
+    ${create ? '<div class="gate-tag">Private setup · Admin</div>' : ''}
+    <h1>${title}</h1><div class="err" hidden role="alert"></div>
+    ${fields}
+    <button class="btn go" type="submit">${create ? 'Create Admin' : must ? 'Save password' : 'Sign in'}</button>
+    ${create ? `<p class="small mute">Finish by <strong>${h(new Date(state.setupEnds).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }))}</strong> on this device. To start again, reopen the private launcher. Setup closes after you save.</p>` :
+      must ? '' : '<p class="small mute">Forgotten it? Ask IT Support or Admin for a new one.</p>'}
+  </form>`;
+  const samples = () => `<section>${logo}<h1>Choose who you are</h1><p class="mute">Each role has its own home page and permissions. This is a demo with made-up customers, prices and test data.</p><div class="who">${ROLE_NAMES.map((r) => {
+    const u = state.sample.find((x) => x.role === r);
+    return u ? `<button type="button" data-do="as" data-id="${h(u.id)}"><strong>${h(r)}</strong><small>${h(ROLES[r].blurb)}</small></button>` : '';
+  }).join('')}</div></section>`;
+  root.innerHTML = `<div class="gate"><div class="gate-intro"><div class="gate-copy">${hero}</div><div class="v3" id="gatev"></div></div>${state.demo ? samples() : first && !create ? waiting : form}</div>`;
+  load3d(document.getElementById('gatev'), (t) => {
+    const v = new t.BuildView(document.getElementById('gatev'), { look: 'blocks', total: 12, dark: true });
+    v.set(8, 12);
+    v.onsize = (w, hh) => { v.cam.fov = w / hh < 1 ? 58 : 44; };
+    v.size();
+    return v;
+  });
+  const g = document.getElementById('gf');
+  if (!g) return;
+  if (create) {
+    const visibility = g.querySelector('#show-passwords');
+    visibility.onchange = () => {
+      for (const key of ['password', 'confirm']) g.elements[key].type = visibility.checked ? 'text' : 'password';
+    };
+    const expire = () => {
+      if (!g.isConnected) return;
+      g.reset();
+      api.expireSetup();
+      delete state.setupEnds;
+      state.setupProblem = 'Your 15-minute setup window ended. Reopen the private launcher to continue.';
+      gate();
+    };
+    timer = setTimeout(expire, Math.max(0, state.setupEnds - Date.now()));
+    window.addEventListener('pagehide', () => { g.reset(); }, { once: true });
+  }
+  g.onsubmit = async e => {
+    e.preventDefault();
     const button = g.querySelector('button[type=submit]');
     if (button.disabled) return;
+    const entry = Object.fromEntries(new FormData(g));
+    const message = g.querySelector('.err');
     button.disabled = true;
-    er.hidden = true;
+    message.hidden = true;
     try {
-      await (setup ? api.setup(b) : must ? api.password(b) : api.login(b));
+      if (create) {
+        if (entry.password !== entry.confirm) {
+          g.elements.confirm.focus();
+          throw new Error('The two passwords don’t match. Type the same password twice.');
+        }
+        await api.setup(entry);
+        g.reset();
+        clearTimeout(timer);
+        history.replaceState(null, '', '/');
+      } else if (must) await api.password(entry);
+      else await api.login(entry);
       await begin();
-    } catch (x) {
-      er.textContent = x.message;
-      er.hidden = false;
-      if (setup && x.status === 409) await begin();
+    } catch (error) {
+      message.textContent = error.message;
+      message.hidden = false;
+      if (create && [403, 404, 409].includes(error.status)) {
+        g.reset();
+        api.expireSetup();
+        await begin();
+      }
     } finally {
       button.disabled = false;
-    } };
+    }
+  };
 }
 async function trackPage(key) {
   loose(); let t; try { t = await api.track(key); } catch (e) { root.innerHTML = `<div class="track">${logo}<h1>${h(e.message)}</h1></div>`; return; } const show = t.stages.filter((s) => !['onboard', 'proposal', 'tasks', 'advance', 'balance', 'service', 'support'].includes(s.key)); document.title = `${t.id} · REUDE`;

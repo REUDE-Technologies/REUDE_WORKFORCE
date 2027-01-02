@@ -75,7 +75,18 @@ export function workspaceStore(storage) {
     const chunks = sql.exec('SELECT data FROM chunks WHERE id=? ORDER BY part', id).toArray();
     return chunks.length ? Buffer.concat(chunks.map((row) => Buffer.from(row.data))) : undefined;
   }
+  // A missing activation marker alone must never authorize registration over real data.
+  // Only request counters may exist before a new office is created.
+  const pristine = () => !first(`SELECT 1 WHERE
+    EXISTS(SELECT 1 FROM activation) OR EXISTS(SELECT 1 FROM records) OR
+    EXISTS(SELECT 1 FROM logins) OR EXISTS(SELECT 1 FROM sessions) OR
+    EXISTS(SELECT 1 FROM activity) OR EXISTS(SELECT 1 FROM counters) OR
+    EXISTS(SELECT 1 FROM chunks)`);
   const transaction = {
+    pristine,
+    activateFresh(marker) {
+      sql.exec("INSERT INTO activation(id,phase,snapshot) VALUES(1,'active',?)", marker);
+    },
     setLogin,
     dropSessions,
     blobPut,

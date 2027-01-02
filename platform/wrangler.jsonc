@@ -6,6 +6,7 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  "vars": { "STAFF_ORIGIN": "https://workforce.reude.tech" },
   "workers_dev": true,
   "preview_urls": false,
   "observability": {
