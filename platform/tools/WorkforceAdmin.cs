@@ -103,6 +103,7 @@ internal static class WorkforceAdmin {
         } finally { listener.Stop(); }
     }
     private static int CheckOnly(string proof) {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         var req = (HttpWebRequest)WebRequest.Create(Origin + "/api/setup");
         req.Method = "POST";
         req.ContentType = "application/json";
@@ -135,7 +136,7 @@ internal static class WorkforceAdmin {
             return 5;
         } catch (WebException error) {
             var response = error.Response as HttpWebResponse;
-            return response == null ? 6 : (int)response.StatusCode;
+            return response == null ? 1000 + (int)error.Status : (int)response.StatusCode;
         } catch (Exception) {
             if (!quiet) MessageBox.Show("Could not open private setup. Please use the original setup PC and try again.", Title);
         }
