@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en-IN" data-inpage data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Explore REUDE Workforce using fictional projects, payments and service tickets. No live staff access.">
+  <title>REUDE Workforce · Interactive demo</title>
+  <base href="/">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    #invite {min-height:100svh;display:grid;grid-template-columns:1.08fr 1fr;background:white;color:#141414}
+    #invite .intro {background:radial-gradient(ellipse farthest-corner at 84% 54%,#38241a 0%,transparent 61%),linear-gradient(123deg,#0e0e10 20%,#1f1d1e 108%);color:white;display:flex;align-items:center;justify-content:center;flex-direction:column;position:relative;border-bottom:5px solid #ff6521;overflow:hidden}
+    #invite .intro:before {content:'';position:absolute;inset:0;background:radial-gradient(#ffbf921f 1px,transparent 1px) 0 0/22px 22px;mask-image:linear-gradient(150deg,transparent 30%,black);pointer-events:none}
+    #invite .inner {width:min(80%,540px);padding:48px 0 12px;z-index:1}
+    #invite .eyebrow {font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#ff8b48;display:flex;align-items:center;gap:10px}
+    #invite .eyebrow:before {content:'';display:inline-block;width:22px;height:3px;background:#ff6521;border-radius:4px}
+    #invite h2 {font-size:clamp(2.1rem,3.65vw,3.75rem);font-weight:700;line-height:1.06;letter-spacing:-.042em;margin:20px 0 14px}
+    #invite .intro p {max-width:420px;color:#d2cfca;line-height:1.55;font-size:clamp(15px,1.2vw,18px)}
+    #invite .art {position:relative;width:min(100%,620px);height:clamp(220px,43vh,460px);display:grid;place-items:center}
+    #invite .art svg {width:100%;height:100%;max-height:45vh;display:block;overflow:visible}
+    #invite .access {display:flex;align-items:center;justify-content:center;padding:46px clamp(22px,5.1vw,86px)}
+    #invite form {width:100%;max-width:414px;display:grid;gap:19px}
+    #invite .logo {width:154px;height:auto;display:block}
+    #invite .title {margin-top:9px}
+    #invite h1 {font-size:clamp(28px,2.4vw,38px);line-height:1.12;letter-spacing:-.035em}
+    #invite .hint {font-size:15px;margin:9px 0 0;color:#50545a}
+    #invite .field {display:grid;gap:7px;font-size:14px;font-weight:650;letter-spacing:.003em}
+    #invite .field input,#invite .field select {height:49px;border:1px solid #bbbfc3;border-radius:9px;display:block;width:100%;font-size:16px;font-weight:550;color:#111;background:white;padding:9px 14px}
+    #invite #sampleID {font-family:ui-monospace,Consolas,monospace;font-weight:600;letter-spacing:.079em}
+    #invite #enter {min-height:49px;display:flex;align-items:center;justify-content:space-between;border-radius:9px;background:#171719;border:1px solid #171719;color:white;font-weight:670;font-size:16px;padding:10px 16px;transition:background .15s}
+    #invite #enter:hover {background:#333}
+    #invite #enter span:last-child {font-size:22px;color:#ff8a40;line-height:1}
+    #invite #enter:disabled {opacity:.65;cursor:wait}
+    #invite .privacy {display:flex;gap:11px;align-items:flex-start;border-top:1px solid #e2e3e5;padding-top:17px;color:#4d5056;font-size:14px;line-height:1.48}
+    #invite .privacy b {color:#151617}
+    #invite .privacy svg {width:19px;flex-shrink:0;margin-top:2px;color:#b6430b}
+    #invite .message {font-size:14px;color:#a1251b;font-weight:600;margin:-5px 0}
+    #invite .message:empty {display:none}
+    .demo {font-weight:600;gap:8px 14px}
+    .demo select {font-size:15px}
+    .demo .link {font-weight:650}
+    @media (max-width:850px) {
+      #invite {grid-template-columns:1fr;grid-template-rows:auto 1fr}
+      #invite .intro {flex-direction:row;justify-content:space-between;gap:6px;padding:0 5.5%;border-width:3px}
+      #invite .inner {padding:24px 0;width:67%}
+      #invite h2 {font-size:clamp(24px,4.6vw,36px);margin:11px 0 0}
+      #invite .art {height:160px;width:32%;max-width:215px}
+      #invite .art svg {width:122%;max-height:155px}
+      #invite .intro p {display:none}
+      #invite .eyebrow {font-size:10px;letter-spacing:.11em;gap:6px}
+      #invite .eyebrow:before {width:14px;height:2px}
+      #invite .access {padding:28px max(21px,5.5vw) 32px}
+      #invite form {max-width:480px;gap:16px}
+      #invite .logo {width:130px}
+      #invite .title {margin-top:4px}
+      #invite .hint {font-size:14px}
+      .demo {font-size:13px;gap:6px 10px;padding:8px}
+      .demo select {font-size:16px;min-height:38px;max-width:170px}
+    }
+    @media (max-width:430px) {
+      #invite .art {height:138px}
+      #invite .art svg {max-height:127px;width:132%}
+      #invite .inner {padding:20px 0}
+      #invite .intro {gap:0}
+      #invite .privacy {font-size:13px}
+      #invite .field {gap:5px}
+      #invite .field input,#invite .field select,#invite #enter {height:46px;min-height:46px}
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <main id="invite">
+      <section class="intro" aria-label="REUDE Workforce demonstration">
+        <div class="inner">
+          <div class="eyebrow">Workforce &nbsp; / &nbsp; 3.2</div>
+          <h2>One project.<br>Eleven roles.</h2>
+          <p>Follow a customer enquiry through design, delivery, payment and support. Switch roles to see what each person does next.</p>
+        </div>
+        <div class="art" aria-hidden="true">
+          <svg viewBox="0 0 500 355" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="pool"><stop stop-color="#040404" stop-opacity=".65"/><stop offset="1" stop-color="#040404" stop-opacity="0"/></radialGradient>
+              <g id="block">
+                <path d="M-51 0 0 25 51 0v58L0 84l-51-26Z" fill="currentColor" stroke="#121318" stroke-width="1" stroke-linejoin="round"/>
+                <path d="M0 25 51 0v58L0 84Z" fill="#000" opacity=".28"/>
+                <path d="M-51 0 0-25 51 0 0 25Z" fill="currentColor"/>
+                <path d="M-51 0 0-25 51 0 0 25Z" fill="#fff" opacity=".32"/>
+                <path d="M-21 0 0-10.5 21 0 0 10.5Z" fill="#fff" opacity=".83"/>
+                <path d="m-50 1 50 24L50 1M0 25v57" fill="none" stroke="#fff" opacity=".25" stroke-width="1.5"/>
+              </g>
+            </defs>
+            <ellipse cx="250" cy="298" rx="193" ry="56" fill="url(#pool)"/>
+            <path d="m250 139 168 83-168 85L82 222Z" stroke="#aa633e" stroke-width="1.2" stroke-dasharray="4 6" fill="none"/>
+            <use href="#block" x="250" y="141" color="#757b80"/>
+            <use href="#block" x="193" y="170" color="#747779"/>
+            <use href="#block" x="307" y="170" color="#d0d5d9"/>
+            <use href="#block" x="250" y="199" color="#afb8bf"/>
+            <use href="#block" x="250" y="73" color="#c2c7ca"/>
+            <use href="#block" x="193" y="102" color="#d0d5d9"/>
+            <use href="#block" x="307" y="102" color="#56595b"/>
+            <use href="#block" x="250" y="131" color="#343638"/>
+            <path d="M194 82v48m112-48v48m-56-26v25" stroke="#ff8539" stroke-width="1.3" stroke-dasharray="3 5" opacity=".95"/>
+            <use href="#block" x="250" y="32" color="#ff681b"/>
+          </svg>
+        </div>
+      </section>
+      <section class="access">
+        <form id="guest" autocomplete="off" novalidate>
+          <img class="logo" src="assets/reude-logo.png" alt="REUDE Technologies">
+          <div class="title"><h1>Try the demo</h1><p class="hint">Use the sample ID below. No staff password is needed.</p></div>
+          <label class="field" for="sampleID">Sample ID
+            <input id="sampleID" value="REUDE-DEMO" required maxlength="32" spellcheck="false" autocapitalize="characters" autocomplete="off">
+          </label>
+          <label class="field" for="startRole">Start as<select id="startRole"></select></label>
+          <div class="message" role="alert" id="issue"></div>
+          <button id="enter" type="submit" disabled><span>Open demo</span><span aria-hidden="true">→</span></button>
+          <div class="privacy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2 3 6v6c0 5 4 8 9 10 5-2 9-5 9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg>
+            <p><b>Fictional data only.</b> Changes stay in this tab. Refresh to start over. Do not enter real company or personal details.</p>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+  <dialog id="dlg"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/guest.js"></script>
+</body>
+</html>
